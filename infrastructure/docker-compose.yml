@@ -1,0 +1,41 @@
+# QuickConnect CM Independent WireGuard VPS Stack
+# Note: Application data is stored exclusively in Neon Cloud PostgreSQL (never in local Postgres or Redis containers).
+services:
+  wireguard:
+    image: lscr.io/linuxserver/wireguard:latest
+    container_name: quickconnect-wireguard
+    cap_add:
+      - NET_ADMIN
+      - SYS_MODULE
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=Africa/Douala
+      - SERVERURL=${WG_SERVER_HOST:?WG_SERVER_HOST required}
+      - SERVERPORT=${WG_ENDPOINT_PORT:-51820}
+      - PEERS=0
+      - PEERDNS=1.1.1.1,9.9.9.9
+      - INTERNAL_SUBNET=10.8.0.0
+    volumes:
+      - wg_config:/config
+      - /lib/modules:/lib/modules:ro
+    ports:
+      - "${WG_ENDPOINT_PORT:-51820}:51820/udp"
+    sysctls:
+      - net.ipv4.conf.all.src_valid_mark=1
+      - net.ipv4.ip_forward=1
+      - net.ipv6.conf.all.forwarding=1
+    restart: unless-stopped
+
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/quickconnect.conf:/etc/nginx/conf.d/default.conf:ro
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+
+volumes:
+  wg_config:

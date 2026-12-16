@@ -1,0 +1,916 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  AlertTriangle,
+  Bell,
+  CheckCircle2,
+  Clock,
+  CreditCard,
+  FileUp,
+  LogOut,
+  RefreshCw,
+  Server,
+  Shield,
+  Sparkles,
+  Upload,
+} from 'lucide-react';
+import {
+  activateMyTrial,
+  fetchAvailableServersForUser,
+  fetchBillingCatalog,
+  fetchMyBilling,
+  fetchReceiptPreview,
+  markNotificationRead,
+  resubmitPaymentEvidence,
+  submitManualPaymentApi,
+} from '../lib/apiClient';
+import { PWAInstallButton } from './PWAInstallButton';
+import type {
+  AuthSessionUser,
+  BillingCatalogResponse,
+  PaymentMethodRow,
+  PaymentSubmissionRow,
+  SubscriptionPlan,
+  UserBillingMeResponse,
+  VpnServer,
+} from '../types/vpn';
+
+interface SubscriberPortalProps {
+  user: AuthSessionUser;
+  onLogout: () => Promise<void>;
+}
+
+function readFileAsBase64(file: File): Promise<{
+  fileName: string;
+  mimeType: string;
+  base64Content: string;
+}> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = String(reader.result || '');
+      const base64Content = result.includes(',') ? result.split(',')[1] || '' : result;
+      resolve({
+        fileName: file.name,
+        mimeType: file.type || 'application/octet-stream',
+        base64Content,
+      });
+    };
+    reader.onerror = () => reject(new Error('Failed to read receipt file'));
+    reader.readAsDataURL(file);
+  });
+}
+
+export const SubscriberPortal: React.FC<SubscriberPortalProps> = ({ user, onLogout }) => {
+  const [catalog, setCatalog] = useState<BillingCatalogResponse | null>(null);
+  const [me, setMe] = useState<UserBillingMeResponse | null>(null);
+  const [servers, setServers] = useState<VpnServer[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [currency, setCurrency] = useState<'XAF' | 'USD' | 'EUR'>('XAF');
+
+  const [selectedPlan, setSelectedPlan] = useState<SubscriptionPlan | null>(null);
+  const [selectedMethodId, setSelectedMethodId] = useState<string>('');
+  const [payAmount, setPayAmount] = useState('');
+  const [txReference, setTxReference] = useState('');
+  const [senderNumber, setSenderNumber] = useState('');
+  const [paymentDate, setPaymentDate] = useState(() => new Date().toISOString().slice(0, 16));
+  const [userNotes, setUserNotes] = useState('');
+  const [receiptFile, setReceiptFile] = useState<{
+    fileName: string;
+    mimeType: string;
+    base64Content: string;
+  } | null>(null);
+
+  const [resubmitTarget, setResubmitTarget] = useState<PaymentSubmissionRow | null>(null);
+  const [resubmitNotes, setResubmitNotes] = useState('');
+  const [resubmitFile, setResubmitFile] = useState<{
+    fileName: string;
+    mimeType: string;
+    base64Content: string;
+  } | null>(null);
+
+  const [receiptModal, setReceiptModal] = useState<{
+    fileName: string;
+    mimeType: string;
+    dataUrl: string;
+  } | null>(null);
+
+  const [submitting, setSubmitting] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const loadAll = useCallback(async () => {
+    setLoading(true);
+    setErrorMsg(null);
+    try {
+      const [cat, billing, srv] = await Promise.all([
+        fetchBillingCatalog(),
+        fetchMyBilling(),
+        fetchAvailableServersForUser(),
+      ]);
+      setCatalog(cat);
+      setMe(billing);
+      setServers(srv.servers);
+      if (cat.paymentMethods.length > 0 && !selectedMethodId) {
+        setSelectedMethodId(cat.paymentMethods[0].id);
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to load subscription workspace');
+    } finally {
+      setLoading(false);
+    }
+  }, [selectedMethodId]);
+
+  useEffect(() => {
+    void loadAll();
+  }, [loadAll]);
+
+  const selectPlanForPayment = (plan: SubscriptionPlan) => {
+    setSelectedPlan(plan);
+    const price = plan.convertedPrices?.[currency] ?? plan.effectivePriceXaf ?? plan.priceXaf;
+    setPayAmount(String(price));
+    setNotice(null);
+    setErrorMsg(null);
+  };
+
+  const handleCurrencyChange = (nextCurrency: 'XAF' | 'USD' | 'EUR') => {
+    setCurrency(nextCurrency);
+    if (selectedPlan) {
+      const price =
+        selectedPlan.convertedPrices?.[nextCurrency] ??
+        selectedPlan.effectivePriceXaf ??
+        selectedPlan.priceXaf;
+      setPayAmount(String(price));
+    }
+  };
+
+  const handleActivateTrial = async () => {
+    setSubmitting(true);
+    setErrorMsg(null);
+    setNotice(null);
+    try {
+      const fp = me?.devices[0]?.deviceFingerprint;
+      await activateMyTrial(fp);
+      setNotice('Your Free Trial is now active!');
+      await loadAll();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Could not activate free trial');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handlePaymentSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedPlan || !selectedMethodId) return;
+    setSubmitting(true);
+    setErrorMsg(null);
+    setNotice(null);
+    try {
+      await submitManualPaymentApi({
+        planId: selectedPlan.id,
+        paymentMethodId: selectedMethodId,
+        amount: Number(payAmount),
+        currency,
+        transactionReference: txReference.trim(),
+        senderNumber: senderNumber.trim(),
+        paymentDate: new Date(paymentDate).toISOString(),
+        userNotes: userNotes.trim(),
+        receipt: receiptFile,
+      });
+      setNotice(
+        'Manual payment submitted! Status is PENDING until a Super Admin verifies your transaction reference and receipt.',
+      );
+      setSelectedPlan(null);
+      setTxReference('');
+      setUserNotes('');
+      setReceiptFile(null);
+      await loadAll();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to submit manual payment');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleResubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!resubmitTarget) return;
+    setSubmitting(true);
+    setErrorMsg(null);
+    try {
+      await resubmitPaymentEvidence(resubmitTarget.id, {
+        userNotes: resubmitNotes.trim() || undefined,
+        receipt: resubmitFile,
+      });
+      setResubmitTarget(null);
+      setResubmitNotes('');
+      setResubmitFile(null);
+      setNotice('Additional evidence uploaded for review.');
+      await loadAll();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to upload additional evidence');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const selectedMethod: PaymentMethodRow | undefined = catalog?.paymentMethods.find(
+    (m) => m.id === selectedMethodId,
+  );
+
+  const tierMap = new Map((catalog?.tiers || []).map((t) => [t.id, t]));
+
+  if (loading && !me) {
+    return (
+      <div className="min-h-screen bg-[#0B0D10] text-zinc-400 flex items-center justify-center text-sm">
+        Loading your QuickConnect CM Subscription Portal...
+      </div>
+    );
+  }
+
+  const ent = me?.entitlement;
+  const trial = me?.trial;
+  const activeSub = me?.activeSubscription;
+
+  return (
+    <div className="min-h-screen bg-[#0B0D10] text-zinc-100 flex flex-col">
+      <header className="h-16 px-6 border-b border-zinc-800/80 bg-[#0E1116] flex items-center justify-between gap-4">
+        <div className="flex items-center gap-2.5">
+          <Shield className="w-5 h-5 text-[#F97316]" />
+          <span className="font-semibold text-white">QuickConnect CM</span>
+          <span className="text-xs text-zinc-500 hidden sm:inline">· Subscriber Portal</span>
+        </div>
+        <div className="flex items-center gap-3">
+          <PWAInstallButton />
+          <span className="text-xs font-mono text-zinc-400 hidden md:inline">{user.email}</span>
+          <button
+            type="button"
+            onClick={() => void loadAll()}
+            className="p-2 rounded-lg border border-zinc-800 text-zinc-300 hover:text-white"
+            title="Refresh"
+          >
+            <RefreshCw className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => void onLogout()}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-800 text-xs text-zinc-300 hover:text-white"
+          >
+            <LogOut className="w-3.5 h-3.5" /> Sign Out
+          </button>
+        </div>
+      </header>
+
+      <main className="flex-1 max-w-6xl w-full mx-auto p-6 lg:p-8 space-y-8">
+        {notice && (
+          <div className="bg-emerald-950/40 border border-emerald-800/70 text-emerald-200 px-4 py-3 rounded-lg text-sm flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0" /> {notice}
+          </div>
+        )}
+        {errorMsg && (
+          <div className="bg-red-950/40 border border-red-800/70 text-red-200 px-4 py-3 rounded-lg text-sm">
+            {errorMsg}
+          </div>
+        )}
+
+        {/* Current Entitlement & 7-Day Trial Overview */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="lg:col-span-2 bg-[#12161C] border border-zinc-800/80 rounded-xl p-6 space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <div className="text-xs font-mono uppercase text-zinc-400">
+                  Server-Enforced VPN Entitlement
+                </div>
+                <h1 className="text-xl font-semibold text-white mt-1">
+                  {activeSub
+                    ? activeSub.plan?.name || 'Active Subscription'
+                    : ent?.sourceType === 'free_trial'
+                    ? `${trial?.durationDays || 7}-Day Free Trial`
+                    : ent?.plan?.name || 'Free Web Tier'}
+                </h1>
+              </div>
+              <span
+                className={`px-2.5 py-1 rounded text-xs font-mono uppercase border ${
+                  ent?.status === 'enabled'
+                    ? 'border-emerald-700/60 bg-emerald-950/40 text-emerald-300'
+                    : 'border-red-700/60 bg-red-950/40 text-red-300'
+                }`}
+              >
+                {ent?.status.replace(/_/g, ' ') || 'UNKNOWN'}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 text-xs font-mono">
+              <div className="bg-[#0B0D10] border border-zinc-800/80 rounded-lg p-3">
+                <div className="text-zinc-500">Speed Limit</div>
+                <div className="text-white text-sm mt-0.5">
+                  {ent?.unlimitedBandwidth || ent?.bandwidthLimitMbps === 0
+                    ? 'Uncapped'
+                    : `${ent?.bandwidthLimitMbps || 0} Mbps`}
+                </div>
+              </div>
+              <div className="bg-[#0B0D10] border border-zinc-800/80 rounded-lg p-3">
+                <div className="text-zinc-500">Data Quota</div>
+                <div className="text-white text-sm mt-0.5">
+                  {ent?.unlimitedData ? 'Unlimited' : `${ent?.dataQuotaGb || 0} GB`}
+                </div>
+              </div>
+              <div className="bg-[#0B0D10] border border-zinc-800/80 rounded-lg p-3">
+                <div className="text-zinc-500">Devices / Conn</div>
+                <div className="text-white text-sm mt-0.5">
+                  {ent?.maxDevices || 0} dev · {ent?.maxConnections || 0} conn
+                </div>
+              </div>
+              <div className="bg-[#0B0D10] border border-zinc-800/80 rounded-lg p-3">
+                <div className="text-zinc-500">Remaining Time</div>
+                <div className="text-white text-sm mt-0.5">
+                  {ent?.expiresAt && ent.clock
+                    ? ent.clock.isExpired
+                      ? 'Expired'
+                      : `${ent.clock.daysRemaining}d (${ent.clock.hoursRemaining}h)`
+                    : 'Ongoing'}
+                </div>
+              </div>
+            </div>
+
+            {ent?.expiresAt && (
+              <div className="text-xs text-zinc-400 flex items-center gap-2 pt-1">
+                <Clock className="w-3.5 h-3.5 text-[#F97316]" />
+                <span>
+                  {activeSub ? 'Subscription' : 'Trial'} expires on{' '}
+                  <strong className="text-zinc-200">{new Date(ent.expiresAt).toLocaleString()}</strong>
+                </span>
+              </div>
+            )}
+          </div>
+
+          {/* 7-Day Free Trial Box */}
+          <div className="bg-[#12161C] border border-zinc-800/80 rounded-xl p-6 flex flex-col justify-between space-y-4">
+            <div className="space-y-2">
+              <div className="flex items-center gap-2 text-sm font-semibold text-white">
+                <Sparkles className="w-4 h-4 text-[#F97316]" />
+                {catalog?.trialPolicy.trialDurationDays || 7}-Day Free Trial
+              </div>
+              {!trial ? (
+                <p className="text-xs text-zinc-400 leading-relaxed">
+                  {catalog?.trialPolicy.trialsEnabled
+                    ? `Try premium WireGuard nodes for ${catalog.trialPolicy.trialDurationDays} days (${catalog.trialPolicy.trialDataQuotaGb} GB, up to ${catalog.trialPolicy.trialMaxDevices} devices). Automatically expires when elapsed.`
+                    : 'Free trials are currently disabled.'}
+                </p>
+              ) : (
+                <div className="space-y-1 text-xs font-mono">
+                  <div className="text-zinc-300">
+                    Status:{' '}
+                    <span
+                      className={
+                        trial.status === 'active' ? 'text-emerald-400' : 'text-amber-400'
+                      }
+                    >
+                      {trial.status.toUpperCase()}
+                    </span>
+                  </div>
+                  <div className="text-zinc-400">
+                    {trial.status === 'active' && trial.clock
+                      ? `${trial.clock.daysRemaining}d (${trial.clock.hoursRemaining}h) remaining`
+                      : `Ended ${new Date(trial.expiresAt).toLocaleDateString()}`}
+                  </div>
+                  {trial.revokeReason && (
+                    <div className="text-red-400 font-sans">Note: {trial.revokeReason}</div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {!trial && catalog?.trialPolicy.trialsEnabled && !activeSub && (
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => void handleActivateTrial()}
+                className="w-full py-2.5 px-4 rounded-lg bg-[#F97316] text-white text-xs font-medium hover:bg-[#EA580C] disabled:opacity-50"
+              >
+                {submitting
+                  ? 'Activating...'
+                  : `Activate ${catalog.trialPolicy.trialDurationDays}-Day Free Trial`}
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Subscription Plans Catalog */}
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-semibold text-white">Available Subscription Plans</h2>
+              <p className="text-xs text-zinc-400">
+                Select a paid plan to view dynamic payment instructions and submit your receipt for Super Admin verification.
+              </p>
+            </div>
+            <div className="inline-flex items-center gap-1 p-1 bg-[#12161C] border border-zinc-800 rounded-lg">
+              {(['XAF', 'USD', 'EUR'] as const).map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => handleCurrencyChange(c)}
+                  className={`px-3 py-1 rounded text-xs font-mono ${
+                    currency === c ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  {c}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+            {(catalog?.plans || []).map((plan) => {
+              const tier = plan.tierId ? tierMap.get(plan.tierId) : undefined;
+              const price =
+                plan.convertedPrices?.[currency] ?? plan.effectivePriceXaf ?? plan.priceXaf;
+              const isSelected = selectedPlan?.id === plan.id;
+
+              return (
+                <div
+                  key={plan.id}
+                  className={`bg-[#12161C] border rounded-xl p-5 flex flex-col justify-between space-y-4 ${
+                    isSelected ? 'border-[#F97316]' : 'border-zinc-800/80'
+                  }`}
+                >
+                  <div className="space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <h3 className="font-semibold text-white">{plan.name}</h3>
+                        <div className="text-[11px] font-mono text-zinc-500 uppercase">
+                          {tier ? `${tier.name} · ${tier.serviceStandard}` : plan.billingPeriod}
+                        </div>
+                      </div>
+                      <span className="text-[11px] font-mono text-zinc-400 uppercase">
+                        {plan.durationDays === 0 ? 'FREE' : `${plan.durationDays}d`}
+                      </span>
+                    </div>
+
+                    <div className="text-2xl font-semibold font-mono tabular-nums text-white">
+                      {price === 0 ? 'FREE' : `${price.toLocaleString()} ${currency}`}
+                    </div>
+
+                    {plan.description && (
+                      <p className="text-xs text-zinc-400">{plan.description}</p>
+                    )}
+
+                    <ul className="text-xs text-zinc-300 space-y-1 font-mono pt-2 border-t border-zinc-800/60">
+                      <li>
+                        Speed:{' '}
+                        {plan.unlimitedBandwidth || plan.bandwidthLimitMbps === 0
+                          ? 'Uncapped'
+                          : `${plan.bandwidthLimitMbps} Mbps`}
+                      </li>
+                      <li>
+                        Quota: {plan.unlimitedData ? 'Unlimited' : `${plan.dataQuotaGb} GB`}
+                      </li>
+                      <li>
+                        {plan.maxDevices} devices · {plan.maxSimultaneousConnections} conn
+                      </li>
+                      {plan.featuresJson.slice(0, 3).map((f) => (
+                        <li key={f} className="font-sans text-zinc-400">
+                          · {f}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  {plan.priceXaf > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => selectPlanForPayment(plan)}
+                      className="w-full py-2 px-3 rounded-lg bg-[#F97316] text-white text-xs font-medium hover:bg-[#EA580C]"
+                    >
+                      Select & Pay Manually
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Manual Payment Instructions & Evidence Upload */}
+        {selectedPlan && (
+          <form
+            onSubmit={handlePaymentSubmit}
+            className="bg-[#12161C] border border-[#F97316]/60 rounded-xl p-6 space-y-5"
+          >
+            <div className="flex items-start justify-between gap-4 border-b border-zinc-800 pb-3">
+              <div>
+                <h3 className="text-base font-semibold text-white flex items-center gap-2">
+                  <CreditCard className="w-4 h-4 text-[#F97316]" /> Submit Manual Payment for{' '}
+                  {selectedPlan.name}
+                </h3>
+                <p className="text-xs text-zinc-400">
+                  Transfer the amount using one of the enabled channels below, then submit your transaction reference and receipt. VPN activates after Super Admin approval.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedPlan(null)}
+                className="text-xs text-zinc-400 hover:text-white"
+              >
+                Cancel
+              </button>
+            </div>
+
+            {(catalog?.paymentMethods || []).length === 0 ? (
+              <div className="bg-amber-950/30 border border-amber-800/60 text-amber-200 p-4 rounded-lg text-xs">
+                No manual payment channels are enabled by the Super Admin yet. Please ask the administrator to configure MTN Mobile Money / Orange Money / International payment methods.
+              </div>
+            ) : (
+              <>
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  {/* Dynamic Payment Channel Instructions */}
+                  <div className="space-y-3">
+                    <label className="block space-y-1 text-xs">
+                      <span className="text-zinc-400">Choose Payment Channel</span>
+                      <select
+                        value={selectedMethodId}
+                        onChange={(e) => setSelectedMethodId(e.target.value)}
+                        className="w-full bg-[#0B0D10] border border-zinc-800 rounded-lg px-3 py-2 text-white"
+                      >
+                        {catalog!.paymentMethods.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.name} ({m.countryAvailability} · {m.supportedCurrenciesCsv})
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    {selectedMethod && (
+                      <div className="bg-[#0B0D10] border border-zinc-800 rounded-lg p-4 space-y-2.5 text-xs">
+                        <div className="font-semibold text-white">{selectedMethod.name}</div>
+                        <div className="grid grid-cols-2 gap-2 font-mono">
+                          <div>
+                            <div className="text-zinc-500">Account Holder</div>
+                            <div className="text-zinc-200">{selectedMethod.accountHolderName}</div>
+                          </div>
+                          <div>
+                            <div className="text-zinc-500">Payment Number / Account</div>
+                            <div className="text-[#F97316]">{selectedMethod.registeredNumber}</div>
+                          </div>
+                        </div>
+                        {selectedMethod.instructions && (
+                          <div className="text-zinc-300 whitespace-pre-wrap pt-1 border-t border-zinc-800/80">
+                            {selectedMethod.instructions}
+                          </div>
+                        )}
+                        {selectedMethod.internationalInstructions && (
+                          <div className="text-zinc-400 whitespace-pre-wrap pt-1 border-t border-zinc-800/80">
+                            <span className="text-zinc-300 font-medium">International:</span>{' '}
+                            {selectedMethod.internationalInstructions}
+                          </div>
+                        )}
+                        {selectedMethod.referenceRequirements && (
+                          <div className="text-zinc-500">
+                            Reference needed: {selectedMethod.referenceRequirements}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Evidence Submission Fields */}
+                  <div className="space-y-3 text-xs">
+                    <div className="grid grid-cols-2 gap-3">
+                      <label className="space-y-1">
+                        <span className="text-zinc-400">Amount Paid ({currency})</span>
+                        <input
+                          type="number"
+                          required
+                          value={payAmount}
+                          onChange={(e) => setPayAmount(e.target.value)}
+                          className="w-full bg-[#0B0D10] border border-zinc-800 rounded-lg px-3 py-2 font-mono text-white"
+                        />
+                      </label>
+                      <label className="space-y-1">
+                        <span className="text-zinc-400">Payment Date & Time</span>
+                        <input
+                          type="datetime-local"
+                          required
+                          value={paymentDate}
+                          onChange={(e) => setPaymentDate(e.target.value)}
+                          className="w-full bg-[#0B0D10] border border-zinc-800 rounded-lg px-3 py-2 font-mono text-white"
+                        />
+                      </label>
+                    </div>
+                    <label className="block space-y-1">
+                      <span className="text-zinc-400">
+                        Transaction ID / Payment Reference (Unique)
+                      </span>
+                      <input
+                        required
+                        minLength={3}
+                        value={txReference}
+                        onChange={(e) => setTxReference(e.target.value)}
+                        placeholder="e.g. MP260405.1234.A98765"
+                        className="w-full bg-[#0B0D10] border border-zinc-800 rounded-lg px-3 py-2 font-mono text-white"
+                      />
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="text-zinc-400">
+                        Sender Phone Number / Account Identifier
+                      </span>
+                      <input
+                        required
+                        minLength={4}
+                        value={senderNumber}
+                        onChange={(e) => setSenderNumber(e.target.value)}
+                        placeholder="+237 6XXXXXXXX"
+                        className="w-full bg-[#0B0D10] border border-zinc-800 rounded-lg px-3 py-2 font-mono text-white"
+                      />
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="text-zinc-400">
+                        Payment Receipt / Screenshot (PNG, JPG, WEBP, PDF · max 2 MB){' '}
+                        {selectedMethod?.receiptRequired ? '(Required)' : '(Optional)'}
+                      </span>
+                      <div className="flex items-center gap-3">
+                        <label className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-zinc-700 text-zinc-200 hover:border-[#F97316] cursor-pointer">
+                          <Upload className="w-3.5 h-3.5" />
+                          <span>{receiptFile ? receiptFile.fileName : 'Choose Receipt File'}</span>
+                          <input
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp,application/pdf"
+                            className="hidden"
+                            onChange={async (e) => {
+                              const file = e.target.files?.[0];
+                              if (!file) return;
+                              if (file.size > 2 * 1024 * 1024) {
+                                setErrorMsg('Receipt must be 2 MB or smaller.');
+                                return;
+                              }
+                              const encoded = await readFileAsBase64(file);
+                              setReceiptFile(encoded);
+                            }}
+                          />
+                        </label>
+                      </div>
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="text-zinc-400">Notes (Optional)</span>
+                      <input
+                        value={userNotes}
+                        onChange={(e) => setUserNotes(e.target.value)}
+                        placeholder="Any extra confirmation details..."
+                        className="w-full bg-[#0B0D10] border border-zinc-800 rounded-lg px-3 py-2 text-white"
+                      />
+                    </label>
+                    <button
+                      type="submit"
+                      disabled={submitting}
+                      className="w-full py-2.5 px-4 rounded-lg bg-[#F97316] text-white font-medium hover:bg-[#EA580C] disabled:opacity-50"
+                    >
+                      {submitting ? 'Submitting Payment Evidence...' : 'Submit Payment for Approval'}
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
+          </form>
+        )}
+
+        {/* Payment Submissions & History + Notifications */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="lg:col-span-2 bg-[#12161C] border border-zinc-800/80 rounded-xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-zinc-800/80 font-semibold text-sm text-white">
+              Your Payment Submissions & Verification Status
+            </div>
+            {(me?.submissions || []).length === 0 ? (
+              <div className="p-8 text-center text-xs text-zinc-400">
+                No manual payment submissions yet. Select a paid plan above when ready to upgrade.
+              </div>
+            ) : (
+              <div className="divide-y divide-zinc-800/60">
+                {me!.submissions.map((s) => (
+                  <div key={s.id} className="p-4 space-y-2 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <span className="font-medium text-white">{s.planName}</span>{' '}
+                        <span className="text-zinc-500">· {s.paymentMethodName}</span>
+                      </div>
+                      <span
+                        className={`font-mono uppercase ${
+                          s.status === 'approved'
+                            ? 'text-emerald-400'
+                            : s.status === 'rejected'
+                            ? 'text-red-400'
+                            : 'text-amber-400'
+                        }`}
+                      >
+                        {s.status.replace(/_/g, ' ')}
+                      </span>
+                    </div>
+                    <div className="font-mono text-zinc-400 flex flex-wrap gap-3">
+                      <span>Ref: {s.transactionReference}</span>
+                      <span>
+                        Amount: {s.amount.toLocaleString()} {s.currency}
+                      </span>
+                      <span>{new Date(s.createdAt).toLocaleString()}</span>
+                    </div>
+                    {s.rejectionReason && (
+                      <div className="bg-red-950/30 border border-red-900/50 text-red-200 px-3 py-2 rounded">
+                        Rejection reason: {s.rejectionReason}
+                      </div>
+                    )}
+                    {s.status === 'additional_evidence_requested' && (
+                      <div className="bg-amber-950/30 border border-amber-800/50 text-amber-200 px-3 py-2 rounded space-y-2">
+                        <div className="flex items-center gap-1.5 font-medium">
+                          <AlertTriangle className="w-3.5 h-3.5" /> Additional Evidence Requested:{' '}
+                          {s.additionalEvidencePrompt}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setResubmitTarget(s)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-amber-600 text-white"
+                        >
+                          <FileUp className="w-3 h-3" /> Upload Additional Proof
+                        </button>
+                      </div>
+                    )}
+                    {(s.receipts || []).length > 0 && (
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        {s.receipts!.map((r) => (
+                          <button
+                            key={r.id}
+                            type="button"
+                            onClick={async () => {
+                              const prev = await fetchReceiptPreview(r.id);
+                              setReceiptModal({
+                                fileName: prev.fileName,
+                                mimeType: prev.mimeType,
+                                dataUrl: prev.dataUrl,
+                              });
+                            }}
+                            className="px-2 py-1 rounded border border-zinc-700 text-zinc-300 hover:border-[#F97316]"
+                          >
+                            View Receipt: {r.fileName}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="bg-[#12161C] border border-zinc-800/80 rounded-xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-zinc-800/80 flex items-center justify-between">
+              <span className="font-semibold text-sm text-white flex items-center gap-2">
+                <Bell className="w-4 h-4 text-[#F97316]" /> Notifications
+              </span>
+              {(me?.unreadNotifications || 0) > 0 && (
+                <span className="text-[11px] font-mono text-[#F97316]">
+                  {me!.unreadNotifications} unread
+                </span>
+              )}
+            </div>
+            {(me?.notifications || []).length === 0 ? (
+              <div className="p-8 text-center text-xs text-zinc-400">No notifications yet.</div>
+            ) : (
+              <div className="divide-y divide-zinc-800/60 max-h-96 overflow-y-auto">
+                {me!.notifications.map((n) => (
+                  <div
+                    key={n.id}
+                    className={`p-4 space-y-1 text-xs ${!n.readAt ? 'bg-zinc-900/40' : ''}`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-medium text-white">{n.title}</span>
+                      {!n.readAt && (
+                        <button
+                          type="button"
+                          onClick={() => void markNotificationRead(n.id).then(loadAll)}
+                          className="text-[11px] text-[#F97316] hover:underline"
+                        >
+                          Mark read
+                        </button>
+                      )}
+                    </div>
+                    <p className="text-zinc-400">{n.body}</p>
+                    <div className="text-[10px] font-mono text-zinc-500">
+                      {new Date(n.createdAt).toLocaleString()}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Resubmit Additional Evidence Form */}
+        {resubmitTarget && (
+          <form
+            onSubmit={handleResubmit}
+            className="bg-[#12161C] border border-amber-700 rounded-xl p-5 space-y-3 text-xs"
+          >
+            <div className="flex justify-between">
+              <h3 className="font-semibold text-white">
+                Upload Additional Proof for {resubmitTarget.transactionReference}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setResubmitTarget(null)}
+                className="text-zinc-400 hover:text-white"
+              >
+                Close
+              </button>
+            </div>
+            <input
+              value={resubmitNotes}
+              onChange={(e) => setResubmitNotes(e.target.value)}
+              placeholder="Updated explanation or clarification..."
+              className="w-full bg-[#0B0D10] border border-zinc-800 rounded-lg px-3 py-2 text-white"
+            />
+            <input
+              type="file"
+              accept="image/png,image/jpeg,image/webp,application/pdf"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                setResubmitFile(await readFileAsBase64(file));
+              }}
+              className="text-zinc-300"
+            />
+            <button
+              type="submit"
+              disabled={submitting}
+              className="px-4 py-2 rounded-lg bg-[#F97316] text-white font-medium"
+            >
+              Submit Additional Evidence
+            </button>
+          </form>
+        )}
+
+        {/* Enforced Server Access */}
+        <div className="bg-[#12161C] border border-zinc-800/80 rounded-xl overflow-hidden">
+          <div className="px-5 py-4 border-b border-zinc-800/80 flex items-center gap-2 font-semibold text-sm text-white">
+            <Server className="w-4 h-4 text-[#F97316]" /> Server Locations Unlocked by Your Plan
+          </div>
+          {servers.length === 0 ? (
+            <div className="p-8 text-center text-xs text-zinc-400">
+              No online WireGuard servers registered yet.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 p-4">
+              {servers.map((srv) => (
+                <div
+                  key={srv.id}
+                  className="bg-[#0B0D10] border border-zinc-800 rounded-lg p-3.5 flex items-center justify-between text-xs"
+                >
+                  <div>
+                    <div className="font-medium text-white">
+                      {srv.countryCode} · {srv.city}
+                    </div>
+                    <div className="text-zinc-500 font-mono">
+                      {srv.name} · {srv.tier.toUpperCase()}
+                    </div>
+                  </div>
+                  <span
+                    className={`font-mono uppercase ${
+                      srv.allowedForUser ? 'text-emerald-400' : 'text-zinc-500'
+                    }`}
+                  >
+                    {srv.allowedForUser ? 'UNLOCKED' : 'UPGRADE REQUIRED'}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </main>
+
+      {receiptModal && (
+        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-6">
+          <div className="max-w-2xl w-full bg-[#12161C] border border-zinc-700 rounded-xl overflow-hidden">
+            <div className="px-5 py-3 border-b border-zinc-800 flex items-center justify-between">
+              <span className="text-sm font-medium text-white">{receiptModal.fileName}</span>
+              <button
+                type="button"
+                onClick={() => setReceiptModal(null)}
+                className="text-xs px-3 py-1 rounded border border-zinc-700 text-zinc-200"
+              >
+                Close
+              </button>
+            </div>
+            <div className="p-4 bg-[#0B0D10] flex justify-center max-h-[75vh] overflow-auto">
+              {receiptModal.mimeType === 'application/pdf' ? (
+                <iframe src={receiptModal.dataUrl} title={receiptModal.fileName} className="w-full h-[65vh]" />
+              ) : (
+                <img
+                  src={receiptModal.dataUrl}
+                  alt={receiptModal.fileName}
+                  className="max-w-full max-h-[65vh] object-contain"
+                />
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

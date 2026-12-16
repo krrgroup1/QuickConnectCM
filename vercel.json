@@ -1,0 +1,30 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "functions": {
+    "api/index.ts": {
+      "maxDuration": 30,
+      "includeFiles": "{android,backend,infrastructure,docs}/**"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/.well-known/assetlinks.json",
+      "destination": "/api/index.ts"
+    },
+    {
+      "source": "/api",
+      "destination": "/api/index.ts"
+    },
+    {
+      "source": "/api/(.*)",
+      "destination": "/api/index.ts"
+    },
+    {
+      "source": "/((?!api|assets/|src/|\\.well-known/|manifest\\.webmanifest|sw\\.js|workbox-|pwa-|screenshot-|apple-touch-icon\\.png|favicon\\.ico|icon\\.svg).*)",
+      "destination": "/index.html"
+    }
+  ]
+}

@@ -1,0 +1,483 @@
+import { isNull, sql } from 'drizzle-orm';
+import { getDb, isNeonConfigured } from '../config/database.js';
+import {
+  adminPermissions,
+  adminRoles,
+  appSettings,
+  carrierSettings,
+  dataPolicies,
+  dnsSettings,
+  fxExchangeRates,
+  notificationConfigs,
+  paymentMethods,
+  paymentProviders,
+  subscriptionPlans,
+  subscriptionTiers,
+  vpnServerLocations,
+  vpnServerRegions,
+  vpnSettings,
+} from './schema/index.js';
+
+export async function seedBaselineReferenceData(): Promise<void> {
+  if (!isNeonConfigured()) {
+    throw new Error('DATABASE_URL must be configured before seeding Neon.');
+  }
+  const db = getDb();
+
+  // 1. Regions
+  const regions = [
+    { id: 'africa', name: 'Africa', displayOrder: 1, enabled: true },
+    { id: 'north_america', name: 'North America', displayOrder: 2, enabled: true },
+    { id: 'asia', name: 'Asia', displayOrder: 3, enabled: true },
+    { id: 'middle_east', name: 'Middle East', displayOrder: 4, enabled: true },
+    { id: 'europe', name: 'Europe', displayOrder: 5, enabled: true },
+    { id: 'south_america', name: 'South America', displayOrder: 6, enabled: true },
+    { id: 'oceania', name: 'Oceania', displayOrder: 7, enabled: true },
+  ];
+  await db.insert(vpnServerRegions).values(regions).onConflictDoNothing();
+
+  // 2. Planned Target Locations (deployment targets, NOT pre-existing operational servers)
+  const locations = [
+    { id: 'cm-dla', regionId: 'africa', country: 'Cameroon', countryCode: 'CM', city: 'Douala', isPlannedTarget: true },
+    { id: 'ke-nbo', regionId: 'africa', country: 'Kenya', countryCode: 'KE', city: 'Nairobi', isPlannedTarget: true },
+    { id: 'us-lax', regionId: 'north_america', country: 'United States', countryCode: 'US', city: 'Los Angeles', isPlannedTarget: true },
+    { id: 'us-mia', regionId: 'north_america', country: 'United States', countryCode: 'US', city: 'Miami', isPlannedTarget: true },
+    { id: 'us-iow', regionId: 'north_america', country: 'United States', countryCode: 'US', city: 'Iowa', isPlannedTarget: true },
+    { id: 'mx-mex', regionId: 'north_america', country: 'Mexico', countryCode: 'MX', city: 'Mexico City', isPlannedTarget: true },
+    { id: 'sg-sin', regionId: 'asia', country: 'Singapore', countryCode: 'SG', city: 'Singapore', isPlannedTarget: true },
+    { id: 'jp-tyo', regionId: 'asia', country: 'Japan', countryCode: 'JP', city: 'Tokyo', isPlannedTarget: true },
+    { id: 'in-bom', regionId: 'asia', country: 'India', countryCode: 'IN', city: 'Mumbai', isPlannedTarget: true },
+    { id: 'id-cgk', regionId: 'asia', country: 'Indonesia', countryCode: 'ID', city: 'Jakarta', isPlannedTarget: true },
+    { id: 'il-tlv', regionId: 'middle_east', country: 'Israel', countryCode: 'IL', city: 'Tel Aviv', isPlannedTarget: true },
+    { id: 'it-mil', regionId: 'europe', country: 'Italy', countryCode: 'IT', city: 'Milan', isPlannedTarget: true },
+    { id: 'de-fra', regionId: 'europe', country: 'Germany', countryCode: 'DE', city: 'Frankfurt', isPlannedTarget: true },
+    { id: 'cl-scl', regionId: 'south_america', country: 'Chile', countryCode: 'CL', city: 'Santiago', isPlannedTarget: true },
+    { id: 'co-bog', regionId: 'south_america', country: 'Colombia', countryCode: 'CO', city: 'Bogota', isPlannedTarget: true },
+    { id: 'br-gru', regionId: 'south_america', country: 'Brazil', countryCode: 'BR', city: 'Sao Paulo', isPlannedTarget: true },
+    { id: 'au-syd', regionId: 'oceania', country: 'Australia', countryCode: 'AU', city: 'Sydney', isPlannedTarget: true },
+  ];
+  await db.insert(vpnServerLocations).values(locations).onConflictDoNothing();
+
+  // 3. Configurable VPN Service-Quality Tiers (Low -> Extra High defaults, fully Super Admin editable)
+  const tiers = [
+    {
+      id: 'tier_basic',
+      slug: 'basic',
+      name: 'Basic',
+      serviceStandard: 'Low',
+      tierRank: 1,
+      maxBandwidthMbps: 20,
+      serverPriority: 20,
+      connectionCapacity: 1,
+      maxDevices: 1,
+      allowedServerTiersCsv: 'free',
+      allowedLocationIdsJson: [],
+      allowedProtocolsCsv: 'wireguard',
+      networkAllocation: 'shared',
+      congestionPolicy: 'throttle_on_peak',
+      featuresJson: ['Standard WireGuard routing', 'Free server nodes', 'Community support'],
+      active: true,
+      displayOrder: 1,
+    },
+    {
+      id: 'tier_standard',
+      slug: 'standard',
+      name: 'Standard',
+      serviceStandard: 'Medium',
+      tierRank: 2,
+      maxBandwidthMbps: 75,
+      serverPriority: 40,
+      connectionCapacity: 2,
+      maxDevices: 2,
+      allowedServerTiersCsv: 'free,premium',
+      allowedLocationIdsJson: [],
+      allowedProtocolsCsv: 'wireguard',
+      networkAllocation: 'shared',
+      congestionPolicy: 'standard_fair_queue',
+      featuresJson: ['All server nodes', 'DNS & IPv6 leak shield', '2 simultaneous connections'],
+      active: true,
+      displayOrder: 2,
+    },
+    {
+      id: 'tier_advanced',
+      slug: 'advanced',
+      name: 'Advanced',
+      serviceStandard: 'High',
+      tierRank: 3,
+      maxBandwidthMbps: 200,
+      serverPriority: 65,
+      connectionCapacity: 3,
+      maxDevices: 3,
+      allowedServerTiersCsv: 'free,premium',
+      allowedLocationIdsJson: [],
+      allowedProtocolsCsv: 'wireguard',
+      networkAllocation: 'prioritized',
+      congestionPolicy: 'priority_bypass',
+      featuresJson: ['Priority routing', 'Carrier handover guard', '3 simultaneous connections'],
+      active: true,
+      displayOrder: 3,
+    },
+    {
+      id: 'tier_premium',
+      slug: 'premium',
+      name: 'Premium',
+      serviceStandard: 'Very High',
+      tierRank: 4,
+      maxBandwidthMbps: 500,
+      serverPriority: 85,
+      connectionCapacity: 5,
+      maxDevices: 5,
+      allowedServerTiersCsv: 'free,premium',
+      allowedLocationIdsJson: [],
+      allowedProtocolsCsv: 'wireguard',
+      networkAllocation: 'prioritized',
+      congestionPolicy: 'priority_bypass',
+      featuresJson: ['High-throughput nodes', 'Priority support', '5 simultaneous connections'],
+      active: true,
+      displayOrder: 4,
+    },
+    {
+      id: 'tier_ultimate',
+      slug: 'ultimate',
+      name: 'Ultimate',
+      serviceStandard: 'Extra High',
+      tierRank: 5,
+      maxBandwidthMbps: 0,
+      serverPriority: 100,
+      connectionCapacity: 10,
+      maxDevices: 10,
+      allowedServerTiersCsv: 'free,premium',
+      allowedLocationIdsJson: [],
+      allowedProtocolsCsv: 'wireguard',
+      networkAllocation: 'dedicated_pool',
+      congestionPolicy: 'zero_throttle',
+      featuresJson: ['Uncapped line throughput', 'Dedicated priority pool', '24/7 concierge support', '10 simultaneous connections'],
+      active: true,
+      displayOrder: 5,
+    },
+  ];
+  await db.insert(subscriptionTiers).values(tiers).onConflictDoNothing();
+
+  // 4. Subscription Plans (XAF primary currency, linked to configurable tiers)
+  const plans = [
+    {
+      id: 'plan_free',
+      code: 'free',
+      name: 'Free Web Tier',
+      description: 'Essential encrypted browsing on free-tier Cameroon & global endpoints.',
+      billingPeriod: 'monthly',
+      tierId: 'tier_basic',
+      priceXaf: 0,
+      currency: 'XAF',
+      durationDays: 0,
+      dataQuotaGb: 5,
+      maxDevices: 1,
+      maxSimultaneousConnections: 1,
+      bandwidthLimitMbps: 20,
+      unlimitedBandwidth: false,
+      unlimitedData: false,
+      priorityRouting: false,
+      priorityLevel: 20,
+      allowedLocationIdsJson: [],
+      allowedProtocolsCsv: 'wireguard',
+      allowedServerTiersCsv: 'free',
+      featuresJson: ['Free server locations', '1 connected device', 'Encrypted DNS'],
+      supportLevel: 'community',
+      visibility: 'public',
+      trialEligible: false,
+      autoExpire: false,
+      archived: false,
+      displayOrder: 1,
+      active: true,
+    },
+    {
+      id: 'plan_monthly',
+      code: 'monthly',
+      name: 'Advanced Monthly',
+      description: 'High-speed WireGuard access optimized for MTN & Orange Cameroon handovers.',
+      billingPeriod: 'monthly',
+      tierId: 'tier_advanced',
+      priceXaf: 2500,
+      currency: 'XAF',
+      durationDays: 30,
+      dataQuotaGb: 150,
+      maxDevices: 3,
+      maxSimultaneousConnections: 3,
+      bandwidthLimitMbps: 250,
+      unlimitedBandwidth: false,
+      unlimitedData: false,
+      priorityRouting: true,
+      priorityLevel: 65,
+      allowedLocationIdsJson: [],
+      allowedProtocolsCsv: 'wireguard',
+      allowedServerTiersCsv: 'free,premium',
+      featuresJson: ['All global nodes', '3 devices & connections', 'Priority carrier routing'],
+      supportLevel: 'standard',
+      visibility: 'public',
+      trialEligible: true,
+      autoExpire: true,
+      archived: false,
+      displayOrder: 2,
+      active: true,
+    },
+    {
+      id: 'plan_quarterly',
+      code: 'quarterly',
+      name: 'Premium Quarterly',
+      description: 'Very High tier routing for multi-device streaming, calls, and low-latency gaming.',
+      billingPeriod: 'quarterly',
+      tierId: 'tier_premium',
+      priceXaf: 6500,
+      currency: 'XAF',
+      durationDays: 90,
+      dataQuotaGb: 500,
+      maxDevices: 5,
+      maxSimultaneousConnections: 5,
+      bandwidthLimitMbps: 500,
+      unlimitedBandwidth: false,
+      unlimitedData: false,
+      priorityRouting: true,
+      priorityLevel: 85,
+      allowedLocationIdsJson: [],
+      allowedProtocolsCsv: 'wireguard',
+      allowedServerTiersCsv: 'free,premium',
+      featuresJson: ['All global nodes', '5 simultaneous connections', 'Priority support'],
+      supportLevel: 'priority',
+      visibility: 'public',
+      trialEligible: true,
+      autoExpire: true,
+      archived: false,
+      displayOrder: 3,
+      active: true,
+    },
+    {
+      id: 'plan_annual',
+      code: 'annual',
+      name: 'Ultimate Annual',
+      description: 'Extra High tier uncapped performance across up to 10 simultaneous devices.',
+      billingPeriod: 'annually',
+      tierId: 'tier_ultimate',
+      priceXaf: 22000,
+      currency: 'XAF',
+      durationDays: 365,
+      dataQuotaGb: 2000,
+      maxDevices: 10,
+      maxSimultaneousConnections: 10,
+      bandwidthLimitMbps: 0,
+      unlimitedBandwidth: true,
+      unlimitedData: true,
+      priorityRouting: true,
+      priorityLevel: 100,
+      allowedLocationIdsJson: [],
+      allowedProtocolsCsv: 'wireguard',
+      allowedServerTiersCsv: 'free,premium',
+      featuresJson: ['Uncapped bandwidth', 'Unlimited data quota', '10 devices', '24/7 concierge'],
+      supportLevel: 'dedicated_24_7',
+      visibility: 'public',
+      trialEligible: true,
+      autoExpire: true,
+      archived: false,
+      displayOrder: 4,
+      active: true,
+    },
+  ];
+  await db.insert(subscriptionPlans).values(plans).onConflictDoNothing();
+
+  // Backfill tierId on pre-existing seeded plans if null
+  await db.execute(sql`
+    UPDATE subscription_plans SET tier_id = CASE id
+      WHEN 'plan_free' THEN 'tier_basic'
+      WHEN 'plan_monthly' THEN 'tier_advanced'
+      WHEN 'plan_quarterly' THEN 'tier_premium'
+      WHEN 'plan_annual' THEN 'tier_ultimate'
+      ELSE tier_id
+    END
+    WHERE tier_id IS NULL
+  `);
+
+  // 5. Payment Providers (legacy compatibility)
+  await db
+    .insert(paymentProviders)
+    .values([
+      { id: 'mtn_momo', name: 'MTN Mobile Money Cameroon', supportedCurrencies: 'XAF', enabled: true },
+      { id: 'orange_money', name: 'Orange Money Cameroon', supportedCurrencies: 'XAF', enabled: true },
+      { id: 'visa', name: 'Visa Card', supportedCurrencies: 'XAF,USD,EUR', enabled: true },
+      { id: 'mastercard', name: 'Mastercard', supportedCurrencies: 'XAF,USD,EUR', enabled: true },
+      { id: 'international', name: 'International Payment Gateway', supportedCurrencies: 'USD,EUR', enabled: false },
+    ])
+    .onConflictDoNothing();
+
+  // 6. Configurable Manual Payment Method Shells (NEVER hardcoded phone numbers or names; Super Admin fills and enables)
+  await db
+    .insert(paymentMethods)
+    .values([
+      {
+        id: 'pm_mtn_momo_cm',
+        name: 'MTN Mobile Money (Cameroon)',
+        providerCode: 'mtn_momo',
+        accountHolderName: '',
+        registeredNumber: '',
+        countryAvailability: 'CM',
+        supportedCurrenciesCsv: 'XAF',
+        instructions: '',
+        internationalInstructions: '',
+        referenceRequirements: 'MTN MoMo Transaction ID (from SMS confirmation)',
+        receiptRequired: true,
+        minAmount: 500,
+        maxAmount: 5000000,
+        enabled: false,
+        displayOrder: 1,
+        notes: 'Configure recipient account holder name, registered MoMo number, and instructions in Admin Dashboard before enabling.',
+      },
+      {
+        id: 'pm_orange_money_cm',
+        name: 'Orange Money (Cameroon)',
+        providerCode: 'orange_money',
+        accountHolderName: '',
+        registeredNumber: '',
+        countryAvailability: 'CM',
+        supportedCurrenciesCsv: 'XAF',
+        instructions: '',
+        internationalInstructions: '',
+        referenceRequirements: 'Orange Money Reference ID (from SMS confirmation)',
+        receiptRequired: true,
+        minAmount: 500,
+        maxAmount: 5000000,
+        enabled: false,
+        displayOrder: 2,
+        notes: 'Configure recipient account holder name, registered Orange Money number, and instructions in Admin Dashboard before enabling.',
+      },
+      {
+        id: 'pm_international_manual',
+        name: 'International Transfer / Remittance',
+        providerCode: 'international_manual',
+        accountHolderName: '',
+        registeredNumber: '',
+        countryAvailability: 'GLOBAL',
+        supportedCurrenciesCsv: 'USD,EUR,XAF',
+        instructions: '',
+        internationalInstructions: '',
+        referenceRequirements: 'Transfer / Remittance Reference Code & Receipt',
+        receiptRequired: true,
+        minAmount: 1,
+        maxAmount: 10000000,
+        enabled: false,
+        displayOrder: 3,
+        notes: 'Configure international settlement channel details in Admin Dashboard before enabling.',
+      },
+    ])
+    .onConflictDoNothing();
+
+  // 7. Auditable FX Exchange Rates (Super Admin editable)
+  await db
+    .insert(fxExchangeRates)
+    .values([
+      { id: 'XAF_XAF', baseCurrency: 'XAF', quoteCurrency: 'XAF', rate: '1.000000' },
+      { id: 'USD_XAF', baseCurrency: 'USD', quoteCurrency: 'XAF', rate: '615.000000' },
+      { id: 'EUR_XAF', baseCurrency: 'EUR', quoteCurrency: 'XAF', rate: '655.957000' },
+    ])
+    .onConflictDoNothing();
+
+  // 8. Notification Config Defaults
+  await db
+    .insert(notificationConfigs)
+    .values({
+      id: 'default',
+      emailEnabled: true,
+      smsEnabled: false,
+      inAppEnabled: true,
+      senderName: 'QuickConnect CM Billing',
+      senderEmail: 'no-reply@quickconnectcm.online',
+      smsWebhookUrl: '',
+      trialExpiringDaysBefore: 2,
+      subscriptionExpiringDaysBefore: 3,
+      templatesJson: {
+        trial_activated: 'Your {{days}}-day QuickConnect CM Free Trial is now active until {{expiresAt}}.',
+        trial_expiring: 'Your QuickConnect CM Free Trial expires in {{remaining}}. Upgrade now to keep uninterrupted VPN protection.',
+        trial_expired: 'Your QuickConnect CM Free Trial has ended and premium VPN access is disabled. Choose a subscription plan to continue.',
+        payment_submitted: 'Payment submission ({{reference}}) for {{planName}} has been received and is awaiting Super Admin review.',
+        evidence_requested: 'Additional payment evidence was requested for {{reference}}: {{note}}',
+        payment_approved: 'Your payment ({{reference}}) was approved! {{planName}} is active until {{expiresAt}}.',
+        payment_rejected: 'Your payment ({{reference}}) was rejected: {{reason}}',
+        subscription_expiring: 'Your {{planName}} subscription expires on {{expiresAt}}. Submit a renewal payment to avoid interruption.',
+        subscription_expired: 'Your {{planName}} subscription has expired and VPN access has been paused.',
+        subscription_suspended: 'Your subscription was suspended: {{reason}}',
+      },
+    })
+    .onConflictDoNothing();
+
+  // 9. Cameroon Carrier Settings
+  await db
+    .insert(carrierSettings)
+    .values([
+      { id: 'mtn_cm', carrierName: 'MTN Cameroon', mcc: '624', mnc: '01', recommendedMtu: 1280, recommendedKeepaliveSec: 25, apnHintsCsv: 'internet,mtncm', enabled: true },
+      { id: 'orange_cm', carrierName: 'Orange Cameroon', mcc: '624', mnc: '02', recommendedMtu: 1280, recommendedKeepaliveSec: 25, apnHintsCsv: 'internet,orangecm', enabled: true },
+    ])
+    .onConflictDoNothing();
+
+  // 10. Global Settings Defaults (7-day free trial)
+  await db
+    .insert(appSettings)
+    .values({
+      id: 'default',
+      apiDomain: 'https://quickconnectcm.online/api',
+      trialDurationDays: 7,
+      minTrialEligibilityMb: 0,
+      trialsEnabled: true,
+      trialTierId: 'tier_advanced',
+      trialMaxDevices: 2,
+      trialDataQuotaGb: 25,
+      trialBandwidthMbps: 150,
+    })
+    .onConflictDoNothing();
+  await db.insert(vpnSettings).values({ id: 'default' }).onConflictDoNothing();
+  await db.insert(dnsSettings).values({ id: 'default' }).onConflictDoNothing();
+  await db.insert(dataPolicies).values({ id: 'default' }).onConflictDoNothing();
+
+  // Ensure existing default rows created under old 14-day/50MB defaults transition if untouched
+  await db.execute(sql`
+    UPDATE app_settings
+    SET trial_duration_days = 7, min_trial_eligibility_mb = 0
+    WHERE id = 'default'
+      AND trial_duration_days = 14
+      AND min_trial_eligibility_mb = 50
+      AND NOT EXISTS (SELECT 1 FROM admin_audit_logs WHERE action = 'GLOBAL_SETTINGS_UPDATED')
+  `);
+
+  // 11. Admin Roles & Permissions
+  await db
+    .insert(adminRoles)
+    .values([
+      { id: 'super_admin', name: 'Super Administrator', description: 'Full control over Neon settings, servers, peers, billing, approvals, and RBAC' },
+      { id: 'ops_admin', name: 'Operations Administrator', description: 'Manage VPN servers, peer revocations, and support diagnostics' },
+    ])
+    .onConflictDoNothing();
+
+  await db
+    .insert(adminPermissions)
+    .values([
+      { roleId: 'super_admin', permissionKey: 'servers:write' },
+      { roleId: 'super_admin', permissionKey: 'users:write' },
+      { roleId: 'super_admin', permissionKey: 'billing:write' },
+      { roleId: 'super_admin', permissionKey: 'settings:write' },
+      { roleId: 'super_admin', permissionKey: 'approvals:write' },
+      { roleId: 'ops_admin', permissionKey: 'servers:write' },
+    ])
+    .onConflictDoNothing();
+
+  // Keep unused import guard clean
+  void isNull;
+  await db.execute(sql`SELECT 1`);
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  seedBaselineReferenceData()
+    .then(() => {
+      console.log('Neon baseline reference data seeded successfully.');
+      process.exit(0);
+    })
+    .catch((err) => {
+      console.error('Seed failed:', err);
+      process.exit(1);
+    });
+}

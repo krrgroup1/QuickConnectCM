@@ -1,0 +1,10 @@
+# QuickConnect CM Observability Configuration
+# Application persistence uses Neon Cloud PostgreSQL (monitor Neon metrics in Neon Console).
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: 'quickconnect_control_plane'
+    metrics_path: '/api/v1/health'
+    static_configs:
+      - targets: ['127.0.0.1:3000']

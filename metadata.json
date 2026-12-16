@@ -1,0 +1,6 @@
+{
+  "name": "QuickConnect CM",
+  "description": "Production-ready Android WireGuard VPN client, self-hosted peer management backend, and operations console optimized for Cameroon mobile networks.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
