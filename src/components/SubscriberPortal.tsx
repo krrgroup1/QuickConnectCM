@@ -4,10 +4,12 @@ import {
   Bell,
   CheckCircle2,
   Clock,
+  Code2,
   CreditCard,
   Database,
   FileUp,
   LogOut,
+  MailWarning,
   RefreshCw,
   Server,
   Shield,
@@ -25,6 +27,7 @@ import {
   resubmitPaymentEvidence,
   submitManualPaymentApi,
 } from '../lib/apiClient';
+import { DeveloperApiPortal } from './DeveloperApiPortal';
 import { PWAInstallButton } from './PWAInstallButton';
 import type {
   AuthSessionUser,
@@ -99,6 +102,10 @@ export const SubscriberPortal: React.FC<SubscriberPortalProps> = ({ user, onLogo
   const [submitting, setSubmitting] = useState(false);
   const [addonTxRef, setAddonTxRef] = useState('');
   const [selectedAddonId, setSelectedAddonId] = useState<string | null>(null);
+  const [portalSection, setPortalSection] = useState<'vpn' | 'developer'>('vpn');
+  const [planCategoryFilter, setPlanCategoryFilter] = useState<
+    'all' | 'vpn_consumer' | 'developer_api'
+  >('all');
   const [notice, setNotice] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -266,6 +273,36 @@ export const SubscriberPortal: React.FC<SubscriberPortalProps> = ({ user, onLogo
       </header>
 
       <main className="flex-1 max-w-6xl w-full mx-auto p-6 lg:p-8 space-y-8">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800/80 pb-4">
+          <div className="inline-flex items-center gap-1 p-1 bg-[#12161C] border border-zinc-800 rounded-lg">
+            <button
+              type="button"
+              onClick={() => setPortalSection('vpn')}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                portalSection === 'vpn'
+                  ? 'bg-zinc-800 text-white'
+                  : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              <Shield className="w-3.5 h-3.5 text-[#F97316]" /> VPN Access &amp; 500 GB
+            </button>
+            <button
+              type="button"
+              onClick={() => setPortalSection('developer')}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                portalSection === 'developer'
+                  ? 'bg-zinc-800 text-white'
+                  : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              <Code2 className="w-3.5 h-3.5 text-[#F97316]" /> Developer API Keys &amp; Secrets
+            </button>
+          </div>
+          <div className="text-xs font-mono text-zinc-500">
+            Domains: quickconnectcm.online · quick-connect-cm-bmqv.vercel.app
+          </div>
+        </div>
+
         {notice && (
           <div className="bg-emerald-950/40 border border-emerald-800/70 text-emerald-200 px-4 py-3 rounded-lg text-sm flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 shrink-0" /> {notice}
@@ -276,6 +313,51 @@ export const SubscriberPortal: React.FC<SubscriberPortalProps> = ({ user, onLogo
             {errorMsg}
           </div>
         )}
+
+        {ent?.status === 'expired' && (
+          <div className="bg-red-950/40 border border-red-700/80 text-red-200 px-5 py-4 rounded-xl text-xs flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+              <div className="space-y-0.5">
+                <div className="font-semibold text-sm text-white">
+                  Subscription Expired — All VPN &amp; Developer API Activity Stopped
+                </div>
+                <p className="text-red-200/80">
+                  Your plan reached its automatic expiration timestamp. Active WireGuard peers have been revoked and any Developer API keys are paused until you renew or upgrade below.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setPortalSection('vpn')}
+              className="px-3.5 py-2 rounded-lg bg-[#F97316] text-white font-medium hover:bg-[#EA580C]"
+            >
+              Renew or Upgrade Plan
+            </button>
+          </div>
+        )}
+
+        {ent?.clock?.isExpiringSoon && !ent.clock.isExpired && (
+          <div className="bg-amber-950/40 border border-amber-700/70 text-amber-200 px-5 py-3.5 rounded-xl text-xs flex items-center gap-2.5">
+            <MailWarning className="w-4 h-4 text-amber-400 shrink-0" />
+            <span>
+              <strong>Plan Expiring Soon:</strong> Only{' '}
+              <span className="font-mono">{ent.clock.daysRemaining}d ({ent.clock.hoursRemaining}h)</span>{' '}
+              remaining before automatic service stop. A renewal reminder alert is sent to{' '}
+              <span className="font-mono">{user.email}</span>.
+            </span>
+          </div>
+        )}
+
+        {portalSection === 'developer' ? (
+          <DeveloperApiPortal
+            onJumpToPlans={() => {
+              setPortalSection('vpn');
+              setPlanCategoryFilter('developer_api');
+            }}
+          />
+        ) : (
+          <>
 
         {/* Current Entitlement & 7-Day Trial Overview */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -577,93 +659,137 @@ export const SubscriberPortal: React.FC<SubscriberPortalProps> = ({ user, onLogo
             <div>
               <h2 className="text-lg font-semibold text-white">Available Subscription Plans</h2>
               <p className="text-xs text-zinc-400">
-                Select a paid plan to view dynamic payment instructions and submit your receipt for Super Admin verification.
+                Select a VPN or Developer API plan to view dynamic payment instructions and submit your receipt for Super Admin verification.
               </p>
             </div>
-            <div className="inline-flex items-center gap-1 p-1 bg-[#12161C] border border-zinc-800 rounded-lg">
-              {(['XAF', 'USD', 'EUR'] as const).map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  onClick={() => handleCurrencyChange(c)}
-                  className={`px-3 py-1 rounded text-xs font-mono ${
-                    currency === c ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-zinc-200'
-                  }`}
-                >
-                  {c}
-                </button>
-              ))}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex items-center gap-1 p-1 bg-[#12161C] border border-zinc-800 rounded-lg">
+                {(
+                  [
+                    ['all', 'All Plans'],
+                    ['vpn_consumer', 'Consumer VPN'],
+                    ['developer_api', 'Developer API & Bundles'],
+                  ] as const
+                ).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setPlanCategoryFilter(key)}
+                    className={`px-2.5 py-1 rounded text-xs font-medium ${
+                      planCategoryFilter === key
+                        ? 'bg-zinc-800 text-white'
+                        : 'text-zinc-400 hover:text-zinc-200'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div className="inline-flex items-center gap-1 p-1 bg-[#12161C] border border-zinc-800 rounded-lg">
+                {(['XAF', 'USD', 'EUR'] as const).map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => handleCurrencyChange(c)}
+                    className={`px-3 py-1 rounded text-xs font-mono ${
+                      currency === c ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-zinc-200'
+                    }`}
+                  >
+                    {c}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-            {(catalog?.plans || []).map((plan) => {
-              const tier = plan.tierId ? tierMap.get(plan.tierId) : undefined;
-              const price =
-                plan.convertedPrices?.[currency] ?? plan.effectivePriceXaf ?? plan.priceXaf;
-              const isSelected = selectedPlan?.id === plan.id;
+            {(catalog?.plans || [])
+              .filter((plan) => {
+                if (planCategoryFilter === 'all') return true;
+                if (planCategoryFilter === 'developer_api') {
+                  return plan.planCategory === 'developer_api' || plan.planCategory === 'bundle';
+                }
+                return plan.planCategory !== 'developer_api';
+              })
+              .map((plan) => {
+                const tier = plan.tierId ? tierMap.get(plan.tierId) : undefined;
+                const price =
+                  plan.convertedPrices?.[currency] ?? plan.effectivePriceXaf ?? plan.priceXaf;
+                const isSelected = selectedPlan?.id === plan.id;
 
-              return (
-                <div
-                  key={plan.id}
-                  className={`bg-[#12161C] border rounded-xl p-5 flex flex-col justify-between space-y-4 ${
-                    isSelected ? 'border-[#F97316]' : 'border-zinc-800/80'
-                  }`}
-                >
-                  <div className="space-y-2.5">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <h3 className="font-semibold text-white">{plan.name}</h3>
-                        <div className="text-[11px] font-mono text-zinc-500 uppercase">
-                          {tier ? `${tier.name} · ${tier.serviceStandard}` : plan.billingPeriod}
+                return (
+                  <div
+                    key={plan.id}
+                    className={`bg-[#12161C] border rounded-xl p-5 flex flex-col justify-between space-y-4 ${
+                      isSelected ? 'border-[#F97316]' : 'border-zinc-800/80'
+                    }`}
+                  >
+                    <div className="space-y-2.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <h3 className="font-semibold text-white">{plan.name}</h3>
+                          <div className="text-[11px] font-mono text-zinc-500 uppercase">
+                            {plan.planCategory === 'developer_api'
+                              ? 'DEVELOPER API'
+                              : plan.planCategory === 'bundle'
+                              ? 'VPN + API BUNDLE'
+                              : tier
+                              ? `${tier.name} · ${tier.serviceStandard}`
+                              : plan.billingPeriod}
+                          </div>
                         </div>
+                        <span className="text-[11px] font-mono text-zinc-400 uppercase">
+                          {plan.durationDays === 0 ? 'FREE' : `${plan.durationDays}d`}
+                        </span>
                       </div>
-                      <span className="text-[11px] font-mono text-zinc-400 uppercase">
-                        {plan.durationDays === 0 ? 'FREE' : `${plan.durationDays}d`}
-                      </span>
-                    </div>
 
-                    <div className="text-2xl font-semibold font-mono tabular-nums text-white">
-                      {price === 0 ? 'FREE' : `${price.toLocaleString()} ${currency}`}
-                    </div>
+                      <div className="text-2xl font-semibold font-mono tabular-nums text-white">
+                        {price === 0 ? 'FREE' : `${price.toLocaleString()} ${currency}`}
+                      </div>
 
-                    {plan.description && (
-                      <p className="text-xs text-zinc-400">{plan.description}</p>
-                    )}
+                      {plan.description && (
+                        <p className="text-xs text-zinc-400">{plan.description}</p>
+                      )}
 
-                    <ul className="text-xs text-zinc-300 space-y-1 font-mono pt-2 border-t border-zinc-800/60">
-                      <li>
-                        Speed:{' '}
-                        {plan.unlimitedBandwidth || plan.bandwidthLimitMbps === 0
-                          ? 'Uncapped'
-                          : `${plan.bandwidthLimitMbps} Mbps`}
-                      </li>
-                      <li>
-                        Quota: {plan.unlimitedData ? 'Unlimited' : `${plan.dataQuotaGb} GB`}
-                      </li>
-                      <li>
-                        {plan.maxDevices} devices · {plan.maxSimultaneousConnections} conn
-                      </li>
-                      {plan.featuresJson.slice(0, 3).map((f) => (
-                        <li key={f} className="font-sans text-zinc-400">
-                          · {f}
+                      <ul className="text-xs text-zinc-300 space-y-1 font-mono pt-2 border-t border-zinc-800/60">
+                        <li>
+                          Speed:{' '}
+                          {plan.unlimitedBandwidth || plan.bandwidthLimitMbps === 0
+                            ? 'Uncapped'
+                            : `${plan.bandwidthLimitMbps} Mbps`}
                         </li>
-                      ))}
-                    </ul>
-                  </div>
+                        <li>
+                          Quota: {plan.unlimitedData ? 'Unlimited' : `${plan.dataQuotaGb} GB`}
+                        </li>
+                        <li>
+                          {plan.maxDevices} devices · {plan.maxSimultaneousConnections} conn
+                        </li>
+                        {(plan.apiMaxKeys || 0) > 0 && (
+                          <li className="text-[#F97316]">
+                            API: {plan.apiMaxProjects} proj · {plan.apiMaxKeys} keys ·{' '}
+                            {(plan.apiMonthlyRequestLimit || 0).toLocaleString()} req/mo
+                          </li>
+                        )}
+                        {plan.featuresJson.slice(0, 3).map((f) => (
+                          <li key={f} className="font-sans text-zinc-400">
+                            · {f}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
 
-                  {plan.priceXaf > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => selectPlanForPayment(plan)}
-                      className="w-full py-2 px-3 rounded-lg bg-[#F97316] text-white text-xs font-medium hover:bg-[#EA580C]"
-                    >
-                      Select & Pay Manually
-                    </button>
-                  )}
-                </div>
-              );
-            })}
+                    {plan.priceXaf > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => selectPlanForPayment(plan)}
+                        className="w-full py-2 px-3 rounded-lg bg-[#F97316] text-white text-xs font-medium hover:bg-[#EA580C]"
+                      >
+                        Select &amp; Pay Manually
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
           </div>
         </section>
 
@@ -1057,6 +1183,8 @@ export const SubscriberPortal: React.FC<SubscriberPortalProps> = ({ user, onLogo
             </div>
           )}
         </div>
+          </>
+        )}
       </main>
 
       {receiptModal && (

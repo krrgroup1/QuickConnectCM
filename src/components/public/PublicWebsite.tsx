@@ -124,6 +124,9 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({ onOpenAuth, adminE
   const [activeArticle, setActiveArticle] = useState<BlogArticle | null>(null);
   const [loading, setLoading] = useState(true);
   const [currency, setCurrency] = useState<'XAF' | 'USD' | 'EUR'>('XAF');
+  const [pricingCategory, setPricingCategory] = useState<'all' | 'vpn_consumer' | 'developer_api'>(
+    'all',
+  );
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
@@ -585,24 +588,55 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({ onOpenAuth, adminE
                         Transparent VPN Packages &amp; {data?.trialPolicy.trialDurationDays ?? 7}-Day Trial
                       </h2>
                     </div>
-                    <div className="inline-flex items-center gap-1 p-1 bg-[#12161C] border border-zinc-800 rounded-lg">
-                      {(['XAF', 'USD', 'EUR'] as const).map((c) => (
-                        <button
-                          key={c}
-                          type="button"
-                          onClick={() => setCurrency(c)}
-                          className={`px-3 py-1 rounded text-xs font-mono ${
-                            currency === c ? 'bg-zinc-800 text-white' : 'text-zinc-400'
-                          }`}
-                        >
-                          {c}
-                        </button>
-                      ))}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="inline-flex items-center gap-1 p-1 bg-[#12161C] border border-zinc-800 rounded-lg">
+                        {(
+                          [
+                            ['all', 'All'],
+                            ['vpn_consumer', 'VPN'],
+                            ['developer_api', 'Developer API'],
+                          ] as const
+                        ).map(([cat, label]) => (
+                          <button
+                            key={cat}
+                            type="button"
+                            onClick={() => setPricingCategory(cat)}
+                            className={`px-2.5 py-1 rounded text-xs font-medium ${
+                              pricingCategory === cat ? 'bg-zinc-800 text-white' : 'text-zinc-400'
+                            }`}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="inline-flex items-center gap-1 p-1 bg-[#12161C] border border-zinc-800 rounded-lg">
+                        {(['XAF', 'USD', 'EUR'] as const).map((c) => (
+                          <button
+                            key={c}
+                            type="button"
+                            onClick={() => setCurrency(c)}
+                            className={`px-3 py-1 rounded text-xs font-mono ${
+                              currency === c ? 'bg-zinc-800 text-white' : 'text-zinc-400'
+                            }`}
+                          >
+                            {c}
+                          </button>
+                        ))}
+                      </div>
                     </div>
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
-                    {plans.slice(0, 4).map((plan) => (
+                    {plans
+                      .filter((p) => {
+                        if (pricingCategory === 'all') return true;
+                        if (pricingCategory === 'developer_api') {
+                          return p.planCategory === 'developer_api' || p.planCategory === 'bundle';
+                        }
+                        return p.planCategory !== 'developer_api';
+                      })
+                      .slice(0, 4)
+                      .map((plan) => (
                       <div
                         key={plan.id}
                         className={`bg-[#12161C] border rounded-xl p-6 flex flex-col justify-between space-y-5 ${
@@ -616,8 +650,13 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({ onOpenAuth, adminE
                             <div>
                               <h3 className="font-semibold text-white">{plan.name}</h3>
                               <div className="text-[11px] font-mono uppercase text-zinc-500">
-                                {plan.billingPeriod} ·{' '}
-                                {plan.unlimitedData ? 'Unlimited' : `${plan.dataQuotaGb} GB`}
+                                {plan.planCategory === 'developer_api'
+                                  ? 'DEVELOPER API'
+                                  : plan.planCategory === 'bundle'
+                                  ? 'VPN + API BUNDLE'
+                                  : `${plan.billingPeriod} · ${
+                                      plan.unlimitedData ? 'Unlimited' : `${plan.dataQuotaGb} GB`
+                                    }`}
                               </div>
                             </div>
                             <span className="text-xs font-mono text-zinc-400">
@@ -641,6 +680,12 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({ onOpenAuth, adminE
                                 {plan.maxDevices} devices · {plan.maxSimultaneousConnections} conn
                               </span>
                             </li>
+                            {(plan.apiMaxKeys || 0) > 0 && (
+                              <li className="font-mono text-[#F97316]">
+                                API: {plan.apiMaxProjects} proj · {plan.apiMaxKeys} keys ·{' '}
+                                {(plan.apiMonthlyRequestLimit || 0).toLocaleString()} req/mo
+                              </li>
+                            )}
                             {plan.featuresJson.slice(0, 3).map((f) => (
                               <li key={f} className="text-zinc-400">
                                 · {f}
@@ -980,28 +1025,60 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({ onOpenAuth, adminE
                       Includes {data?.trialPolicy.trialDurationDays ?? 7}-day eligible free trial ({data?.trialPolicy.trialDataQuotaGb ?? 25} GB) and the 500 GB Service Allowance Package.
                     </p>
                   </div>
-                  <div className="inline-flex items-center gap-1 p-1 bg-[#12161C] border border-zinc-800 rounded-lg">
-                    {(['XAF', 'USD', 'EUR'] as const).map((c) => (
-                      <button
-                        key={c}
-                        type="button"
-                        onClick={() => setCurrency(c)}
-                        className={`px-3 py-1 rounded text-xs font-mono ${
-                          currency === c ? 'bg-zinc-800 text-white' : 'text-zinc-400'
-                        }`}
-                      >
-                        {c}
-                      </button>
-                    ))}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="inline-flex items-center gap-1 p-1 bg-[#12161C] border border-zinc-800 rounded-lg">
+                      {(
+                        [
+                          ['all', 'All Plans'],
+                          ['vpn_consumer', 'Consumer VPN'],
+                          ['developer_api', 'Developer API & Bundles'],
+                        ] as const
+                      ).map(([cat, label]) => (
+                        <button
+                          key={cat}
+                          type="button"
+                          onClick={() => setPricingCategory(cat)}
+                          className={`px-3 py-1 rounded text-xs font-medium ${
+                            pricingCategory === cat ? 'bg-zinc-800 text-white' : 'text-zinc-400'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="inline-flex items-center gap-1 p-1 bg-[#12161C] border border-zinc-800 rounded-lg">
+                      {(['XAF', 'USD', 'EUR'] as const).map((c) => (
+                        <button
+                          key={c}
+                          type="button"
+                          onClick={() => setCurrency(c)}
+                          className={`px-3 py-1 rounded text-xs font-mono ${
+                            currency === c ? 'bg-zinc-800 text-white' : 'text-zinc-400'
+                          }`}
+                        >
+                          {c}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
-                  {plans.map((plan) => (
+                  {plans
+                    .filter((p) => {
+                      if (pricingCategory === 'all') return true;
+                      if (pricingCategory === 'developer_api') {
+                        return p.planCategory === 'developer_api' || p.planCategory === 'bundle';
+                      }
+                      return p.planCategory !== 'developer_api';
+                    })
+                    .map((plan) => (
                     <div
                       key={plan.id}
                       className={`bg-[#12161C] border rounded-xl p-6 flex flex-col justify-between space-y-5 ${
-                        plan.dataQuotaGb === 500 ? 'border-[#F97316]' : 'border-zinc-800'
+                        plan.dataQuotaGb === 500 || plan.planCategory === 'developer_api'
+                          ? 'border-[#F97316]'
+                          : 'border-zinc-800'
                       }`}
                     >
                       <div className="space-y-3">
@@ -1009,7 +1086,13 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({ onOpenAuth, adminE
                           <div>
                             <h2 className="text-lg font-semibold text-white">{plan.name}</h2>
                             <div className="text-xs font-mono text-zinc-500 uppercase">
-                              {plan.billingPeriod} · {plan.unlimitedData ? 'Unlimited' : `${plan.dataQuotaGb} GB Allowance`}
+                              {plan.planCategory === 'developer_api'
+                                ? `DEVELOPER API · ${plan.billingPeriod}`
+                                : plan.planCategory === 'bundle'
+                                ? `VPN + API BUNDLE · ${plan.dataQuotaGb} GB`
+                                : `${plan.billingPeriod} · ${
+                                    plan.unlimitedData ? 'Unlimited' : `${plan.dataQuotaGb} GB Allowance`
+                                  }`}
                             </div>
                           </div>
                           <span className="text-xs font-mono text-zinc-400">
@@ -1032,6 +1115,12 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({ onOpenAuth, adminE
                           <li>
                             Simultaneous: {plan.maxDevices} devices · {plan.maxSimultaneousConnections} connections
                           </li>
+                          {(plan.apiMaxKeys || 0) > 0 && (
+                            <li className="font-mono text-[#F97316]">
+                              Developer API: {plan.apiMaxProjects} projects · {plan.apiMaxKeys} keys ·{' '}
+                              {(plan.apiMonthlyRequestLimit || 0).toLocaleString()} req/mo ({plan.apiRateLimitPerMin} req/min)
+                            </li>
+                          )}
                           {plan.featuresJson.map((f) => (
                             <li key={f} className="text-zinc-400">· {f}</li>
                           ))}

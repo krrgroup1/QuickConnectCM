@@ -39,6 +39,7 @@ import {
   reconcileUserEntitlement,
   resolvePlanEffectivePriceXaf,
   sendSubscriptionNotification,
+  sweepExpiredEntitlements,
   writeSubscriptionAudit,
 } from '../services/subscriptionService.js';
 import {
@@ -396,6 +397,16 @@ export function attachCmsAndUsageRoutes(router: express.Router): void {
     }
 
     const db = getDb();
+    await sweepExpiredEntitlements(db);
+    const currentEnt = await reconcileUserEntitlement(db, req.auth!.sub);
+    if (currentEnt.status !== 'enabled' || (currentEnt.expiresAt && currentEnt.expiresAt.getTime() <= Date.now())) {
+      res.status(403).json({
+        error: 'Your QuickConnect CM subscription has expired. All VPN activity has stopped until you renew or upgrade.',
+        code: 'SUBSCRIPTION_EXPIRED',
+      });
+      return;
+    }
+
     const [peer] = await db
       .select()
       .from(wireguardPeers)

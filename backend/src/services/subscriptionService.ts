@@ -31,6 +31,8 @@ import {
 } from '../database/schema/index.js';
 import { seedBaselineReferenceData } from '../database/seed.js';
 import { syncPeerWithVpsAgent } from '../wireguard/wgManager.js';
+import { sendTransactionalEmail } from './emailService.js';
+import { reconcileDeveloperEntitlement } from './developerApiService.js';
 
 export type DbExecutor = AppDatabase | Parameters<Parameters<AppDatabase['transaction']>[0]>[0];
 
@@ -63,7 +65,12 @@ export async function ensureBillingDefaultsSeeded(): Promise<void> {
       const [siteCheck] = await db.select({ id: siteConfigs.id }).from(siteConfigs).limit(1);
       const [articleCheck] = await db.select({ id: blogArticles.id }).from(blogArticles).limit(1);
       const [addonCheck] = await db.select({ id: dataAddonPackages.id }).from(dataAddonPackages).limit(1);
-      if (!tierCheck || !methodCheck || !siteCheck || !articleCheck || !addonCheck) {
+      const [devPlanCheck] = await db
+        .select({ id: subscriptionPlans.id })
+        .from(subscriptionPlans)
+        .where(eq(subscriptionPlans.id, 'plan_dev_starter'))
+        .limit(1);
+      if (!tierCheck || !methodCheck || !siteCheck || !articleCheck || !addonCheck || !devPlanCheck) {
         await seedBaselineReferenceData();
       }
     })().catch((err) => {
@@ -178,10 +185,12 @@ export async function sendSubscriptionNotification(
   db: DbExecutor,
   params: {
     userId: string;
+    recipientEmail?: string;
     eventType: string;
     title: string;
     body: string;
     metadata?: Record<string, unknown>;
+    skipLiveEmail?: boolean;
   },
 ): Promise<void> {
   const [cfg] = await db
@@ -202,16 +211,51 @@ export async function sendSubscriptionNotification(
     });
   }
 
-  if (cfg?.emailEnabled) {
-    const smtpConfigured = Boolean(process.env.SMTP_HOST?.trim() && process.env.SMTP_USER?.trim());
+  if (!cfg || cfg.emailEnabled) {
+    let targetEmail = params.recipientEmail?.trim() || '';
+    if (!targetEmail) {
+      const [uRow] = await db
+        .select({ email: users.email })
+        .from(users)
+        .where(eq(users.id, params.userId))
+        .limit(1);
+      targetEmail = uRow?.email || '';
+    }
+
+    let deliveryStatus = 'queued';
+    let emailMeta: Record<string, unknown> = { ...(params.metadata ?? {}), toEmail: targetEmail || null };
+
+    if (!params.skipLiveEmail && targetEmail) {
+      const sendRes = await sendTransactionalEmail({
+        to: targetEmail,
+        subject: params.title,
+        bodyText: params.body,
+        senderNameOverride: cfg?.senderName,
+        senderEmailOverride: cfg?.senderEmail,
+        ctaLabel: 'Open QuickConnect CM Portal',
+        ctaPath: '/login',
+      });
+      deliveryStatus = sendRes.sent
+        ? 'delivered'
+        : sendRes.provider === 'unconfigured'
+        ? 'skipped_not_configured'
+        : 'failed';
+      emailMeta = {
+        ...emailMeta,
+        provider: sendRes.provider,
+        messageId: sendRes.messageId ?? null,
+        error: sendRes.error ?? null,
+      };
+    }
+
     await db.insert(subscriptionNotifications).values({
       userId: params.userId,
       eventType: params.eventType,
       title: params.title,
       body: params.body,
       channel: 'email',
-      deliveryStatus: smtpConfigured ? 'queued' : 'skipped_not_configured',
-      metadataJson: { ...(params.metadata ?? {}), smtpConfigured },
+      deliveryStatus,
+      metadataJson: emailMeta,
     });
   }
 
@@ -328,6 +372,7 @@ export async function reconcileUserEntitlement(
         },
       })
       .returning();
+    await reconcileDeveloperEntitlement(db, userId);
     return existing;
   }
 
@@ -393,6 +438,7 @@ export async function reconcileUserEntitlement(
       .values({ userId, ...payload, lastProvisionedAt: now })
       .onConflictDoUpdate({ target: vpnEntitlements.userId, set: payload })
       .returning();
+    await reconcileDeveloperEntitlement(db, userId);
     return ent;
   }
 
@@ -445,15 +491,22 @@ export async function reconcileUserEntitlement(
       .values({ userId, ...payload, lastProvisionedAt: now })
       .onConflictDoUpdate({ target: vpnEntitlements.userId, set: payload })
       .returning();
+    await reconcileDeveloperEntitlement(db, userId);
     return ent;
   }
 
-  // 3. Fallback to free plan/tier OR check latest suspended/cancelled/expired subscription
+  // 3. Enforce strict lockout when prior paid subscription or free trial has expired / was suspended / cancelled
   const [latestSub] = await db
     .select()
     .from(userSubscriptions)
     .where(eq(userSubscriptions.userId, userId))
     .orderBy(desc(userSubscriptions.updatedAt))
+    .limit(1);
+
+  const [latestTrial] = await db
+    .select()
+    .from(premiumTrials)
+    .where(eq(premiumTrials.userId, userId))
     .limit(1);
 
   const [freePlan] = await db
@@ -464,44 +517,84 @@ export async function reconcileUserEntitlement(
 
   // If latest subscription was suspended by Super Admin, enforce suspension on entitlement
   if (latestSub && latestSub.status === 'suspended') {
+    const suspendedSet = {
+      sourceType: 'none' as const,
+      sourceId: latestSub.id,
+      planId: latestSub.planId,
+      tierId: latestSub.tierId,
+      status: 'suspended' as const,
+      maxDevices: 0,
+      maxConnections: 0,
+      bandwidthLimitMbps: 0,
+      dataQuotaGb: 0,
+      unlimitedBandwidth: false,
+      unlimitedData: false,
+      priorityLevel: 0,
+      allowedServerTiersCsv: '',
+      allowedLocationIdsJson: [] as string[],
+      allowedProtocolsCsv: '',
+      expiresAt: latestSub.expiresAt,
+      lastSyncedAt: now,
+      provisioningError: latestSub.suspendedReason || 'Subscription suspended',
+      updatedAt: now,
+    };
     const [ent] = await db
       .insert(vpnEntitlements)
-      .values({
-        userId,
-        sourceType: 'none',
-        sourceId: latestSub.id,
-        planId: latestSub.planId,
-        tierId: latestSub.tierId,
-        status: 'suspended',
-        maxDevices: 0,
-        maxConnections: 0,
-        bandwidthLimitMbps: 0,
-        dataQuotaGb: 0,
-        priorityLevel: 0,
-        allowedServerTiersCsv: '',
-        allowedLocationIdsJson: [],
-        allowedProtocolsCsv: '',
-        expiresAt: latestSub.expiresAt,
-        lastSyncedAt: now,
-        updatedAt: now,
-      })
+      .values({ userId, ...suspendedSet })
       .onConflictDoUpdate({
         target: vpnEntitlements.userId,
-        set: {
-          sourceType: 'none',
-          sourceId: latestSub.id,
-          status: 'suspended',
-          maxDevices: 0,
-          maxConnections: 0,
-          allowedServerTiersCsv: '',
-          lastSyncedAt: now,
-          updatedAt: now,
-        },
+        set: suspendedSet,
       })
       .returning();
+    await reconcileDeveloperEntitlement(db, userId);
     return ent;
   }
 
+  const subExpiredOrEnded =
+    latestSub &&
+    (latestSub.status === 'expired' ||
+      latestSub.status === 'cancelled' ||
+      (latestSub.status === 'active' && latestSub.expiresAt.getTime() <= now.getTime()));
+  const trialExpiredOrRevoked =
+    latestTrial &&
+    (latestTrial.status === 'expired' ||
+      latestTrial.status === 'revoked' ||
+      (latestTrial.status === 'active' && latestTrial.expiresAt.getTime() <= now.getTime()));
+
+  // Strict automatic plan expiration rule: once a subscription or trial expires, ALL activity stops until renewal/upgrade.
+  if (subExpiredOrEnded || trialExpiredOrRevoked) {
+    const endedStatus = latestSub?.status === 'cancelled' ? ('cancelled' as const) : ('expired' as const);
+    const expiredSet = {
+      sourceType: 'none' as const,
+      sourceId: latestSub?.id ?? latestTrial?.id ?? null,
+      planId: latestSub?.planId ?? null,
+      tierId: latestSub?.tierId ?? latestTrial?.tierId ?? null,
+      status: endedStatus,
+      maxDevices: 0,
+      maxConnections: 0,
+      bandwidthLimitMbps: 0,
+      dataQuotaGb: 0,
+      unlimitedBandwidth: false,
+      unlimitedData: false,
+      priorityLevel: 0,
+      allowedServerTiersCsv: '',
+      allowedLocationIdsJson: [] as string[],
+      allowedProtocolsCsv: '',
+      expiresAt: latestSub?.expiresAt ?? latestTrial?.expiresAt ?? null,
+      lastSyncedAt: now,
+      provisioningError: 'Plan expired — all VPN and API activity stopped until renewal or upgrade.',
+      updatedAt: now,
+    };
+    const [ent] = await db
+      .insert(vpnEntitlements)
+      .values({ userId, ...expiredSet })
+      .onConflictDoUpdate({ target: vpnEntitlements.userId, set: expiredSet })
+      .returning();
+    await reconcileDeveloperEntitlement(db, userId);
+    return ent;
+  }
+
+  // Brand-new subscriber onboarding (no prior expired sub or expired trial): initial free-tier baseline if configured
   const [ent] = await db
     .insert(vpnEntitlements)
     .values({
@@ -551,6 +644,7 @@ export async function reconcileUserEntitlement(
       },
     })
     .returning();
+  await reconcileDeveloperEntitlement(db, userId);
   return ent;
 }
 
@@ -567,9 +661,17 @@ export async function sweepExpiredEntitlements(db: AppDatabase): Promise<{
   let remindersSent = 0;
 
   const [settings] = await db.select().from(appSettings).where(eq(appSettings.id, 'default')).limit(1);
-  const noticeHours = settings?.trialExpiringNoticeHours ?? 48;
+  const [notifCfg] = await db
+    .select()
+    .from(notificationConfigs)
+    .where(eq(notificationConfigs.id, 'default'))
+    .limit(1);
+  const trialNoticeHours =
+    settings?.trialExpiringNoticeHours ?? Math.max(12, (notifCfg?.trialExpiringDaysBefore ?? 2) * 24);
+  const subNoticeDays = Math.max(1, notifCfg?.subscriptionExpiringDaysBefore ?? 3);
+  const subNoticeHours = subNoticeDays * 24;
 
-  // 1. Expire elapsed active trials
+  // 1. Expire elapsed active trials — stops all activity until subscriber upgrades or renews
   const elapsedTrials = await db
     .select()
     .from(premiumTrials)
@@ -584,18 +686,18 @@ export async function sweepExpiredEntitlements(db: AppDatabase): Promise<{
 
     if (updated.length > 0) {
       expiredTrials += 1;
-      await reconcileUserEntitlement(db, trial.userId);
+      const nextEnt = await reconcileUserEntitlement(db, trial.userId);
       const rev = await revokeUserActivePeers(db, {
         userId: trial.userId,
-        reason: '7-day free trial expired automatically',
-        includeFreePeers: false,
+        reason: '7-day free trial expired automatically — all activity stopped',
+        includeFreePeers: nextEnt.status !== 'enabled',
       });
       revokedPeers += rev.revokedCount;
       await sendSubscriptionNotification(db, {
         userId: trial.userId,
         eventType: 'trial_expired',
-        title: 'Free Trial Expired',
-        body: 'Your QuickConnect CM free trial has ended and premium VPN access has been deactivated. Select a plan to upgrade.',
+        title: 'Free Trial Expired — Service Paused',
+        body: 'Your QuickConnect CM free trial has expired and all VPN connections have stopped until you upgrade to a subscription plan.',
         metadata: { trialId: trial.id, revokedPeers: rev.revokedCount },
       });
       await writeSubscriptionAudit(db, {
@@ -609,8 +711,8 @@ export async function sweepExpiredEntitlements(db: AppDatabase): Promise<{
     }
   }
 
-  // 2. Trial approaching expiration notifications
-  const noticeThreshold = new Date(now.getTime() + noticeHours * 60 * 60 * 1000);
+  // 2. Trial approaching expiration notifications (in-app + email)
+  const trialNoticeThreshold = new Date(now.getTime() + trialNoticeHours * 60 * 60 * 1000);
   const expiringTrials = await db
     .select()
     .from(premiumTrials)
@@ -618,12 +720,12 @@ export async function sweepExpiredEntitlements(db: AppDatabase): Promise<{
       and(
         eq(premiumTrials.status, 'active'),
         gt(premiumTrials.expiresAt, now),
-        lte(premiumTrials.expiresAt, noticeThreshold),
+        lte(premiumTrials.expiresAt, trialNoticeThreshold),
         isNull(premiumTrials.reminderSentAt),
       ),
     );
   for (const trial of expiringTrials) {
-    const clock = computeRemainingClock(trial.expiresAt, noticeHours);
+    const clock = computeRemainingClock(trial.expiresAt, trialNoticeHours);
     await db
       .update(premiumTrials)
       .set({ reminderSentAt: now, updatedAt: now })
@@ -631,14 +733,55 @@ export async function sweepExpiredEntitlements(db: AppDatabase): Promise<{
     await sendSubscriptionNotification(db, {
       userId: trial.userId,
       eventType: 'trial_expiring',
-      title: 'Free Trial Expiring Soon',
-      body: `Your free trial expires in ${clock.hoursRemaining} hours (${clock.daysRemaining} day(s) remaining). Choose a paid plan to stay protected.`,
+      title: 'Action Required: Your Free Trial Will Soon Expire',
+      body: `Your QuickConnect CM free trial expires in ${clock.hoursRemaining} hours (${clock.daysRemaining} day(s) remaining) on ${trial.expiresAt.toUTCString()}. Renew or choose a paid plan now so your VPN access does not stop.`,
       metadata: { trialId: trial.id, expiresAt: trial.expiresAt.toISOString() },
     });
     remindersSent += 1;
   }
 
-  // 3. Expire elapsed paid subscriptions with autoExpire=true
+  // 3. Paid subscriptions approaching expiration notifications (in-app + transactional email)
+  const subNoticeThreshold = new Date(now.getTime() + subNoticeHours * 60 * 60 * 1000);
+  const expiringSubs = await db
+    .select({
+      sub: userSubscriptions,
+      planName: subscriptionPlans.name,
+    })
+    .from(userSubscriptions)
+    .innerJoin(subscriptionPlans, eq(subscriptionPlans.id, userSubscriptions.planId))
+    .where(
+      and(
+        eq(userSubscriptions.status, 'active'),
+        eq(userSubscriptions.autoExpire, true),
+        gt(userSubscriptions.expiresAt, now),
+        lte(userSubscriptions.expiresAt, subNoticeThreshold),
+        isNull(userSubscriptions.reminderSentAt),
+      ),
+    );
+
+  for (const { sub, planName } of expiringSubs) {
+    const clock = computeRemainingClock(sub.expiresAt, subNoticeHours);
+    await db
+      .update(userSubscriptions)
+      .set({ reminderSentAt: now, updatedAt: now })
+      .where(eq(userSubscriptions.id, sub.id));
+    await sendSubscriptionNotification(db, {
+      userId: sub.userId,
+      eventType: 'subscription_expiring',
+      title: `Renewal Alert: Your ${planName} Plan Will Soon Expire`,
+      body: `Your QuickConnect CM "${planName}" subscription expires in ${clock.daysRemaining} day(s) (${clock.hoursRemaining} hours) on ${sub.expiresAt.toUTCString()}. When your plan expires, all VPN tunnels and Developer API keys stop automatically until you renew or upgrade.`,
+      metadata: {
+        subscriptionId: sub.id,
+        planId: sub.planId,
+        planName,
+        expiresAt: sub.expiresAt.toISOString(),
+        hoursRemaining: clock.hoursRemaining,
+      },
+    });
+    remindersSent += 1;
+  }
+
+  // 4. Expire elapsed paid subscriptions with autoExpire=true — stops ALL VPN & Developer API activity immediately
   const elapsedSubs = await db
     .select()
     .from(userSubscriptions)
@@ -653,7 +796,7 @@ export async function sweepExpiredEntitlements(db: AppDatabase): Promise<{
   for (const sub of elapsedSubs) {
     const updated = await db
       .update(userSubscriptions)
-      .set({ status: 'expired', updatedAt: now })
+      .set({ status: 'expired', expiredNoticeSentAt: now, updatedAt: now })
       .where(and(eq(userSubscriptions.id, sub.id), eq(userSubscriptions.status, 'active')))
       .returning();
 
@@ -663,17 +806,17 @@ export async function sweepExpiredEntitlements(db: AppDatabase): Promise<{
       if (nextEnt.sourceType !== 'paid_subscription') {
         const rev = await revokeUserActivePeers(db, {
           userId: sub.userId,
-          reason: `Subscription ${sub.id} expired at ${sub.expiresAt.toISOString()}`,
-          includeFreePeers: nextEnt.status !== 'enabled',
+          reason: `Subscription ${sub.id} expired at ${sub.expiresAt.toISOString()} — all activity stopped`,
+          includeFreePeers: true,
         });
         revokedPeers += rev.revokedCount;
       }
       await sendSubscriptionNotification(db, {
         userId: sub.userId,
         eventType: 'subscription_expired',
-        title: 'VPN Subscription Expired',
-        body: 'Your QuickConnect CM subscription has expired. Submit a renewal payment to restore full VPN access.',
-        metadata: { subscriptionId: sub.id },
+        title: 'Plan Expired — All VPN & API Activity Stopped',
+        body: 'Your QuickConnect CM subscription has expired. All active WireGuard connections and Developer API keys have been paused until you submit a renewal or upgrade payment.',
+        metadata: { subscriptionId: sub.id, expiresAt: sub.expiresAt.toISOString() },
       });
       await writeSubscriptionAudit(db, {
         actor: { userId: null, email: 'system@quickconnectcm.online', role: 'system' },
@@ -681,7 +824,7 @@ export async function sweepExpiredEntitlements(db: AppDatabase): Promise<{
         action: 'SUBSCRIPTION_EXPIRED_AUTO',
         entityType: 'user_subscriptions',
         entityId: sub.id,
-        afterState: { status: 'expired' },
+        afterState: { status: 'expired', expiredNoticeSentAt: now.toISOString() },
       });
     }
   }
@@ -709,7 +852,7 @@ export async function activateFreeTrialForUser(
   const now = new Date();
   const expiresAt = new Date(now.getTime() + trialDays * 24 * 60 * 60 * 1000);
 
-  return db.transaction(async (tx) => {
+  const txOutcome = await db.transaction(async (tx) => {
     const [existingAccountTrial] = await tx
       .select()
       .from(premiumTrials)
@@ -801,6 +944,7 @@ export async function activateFreeTrialForUser(
       title: `${trialDays}-Day Free Trial Activated`,
       body: `Your ${trialDays}-day QuickConnect CM free trial is active until ${expiresAt.toUTCString()}.`,
       metadata: { trialId: trial.id, expiresAt: expiresAt.toISOString(), durationDays: trialDays },
+      skipLiveEmail: true,
     });
 
     await writeSubscriptionAudit(tx, {
@@ -814,6 +958,15 @@ export async function activateFreeTrialForUser(
 
     return { status: 201 as const, trial, entitlement };
   });
+
+  if (!('error' in txOutcome) && params.actor.email) {
+    void sendTransactionalEmail({
+      to: params.actor.email,
+      subject: `${trialDays}-Day Free Trial Activated`,
+      bodyText: `Your ${trialDays}-day QuickConnect CM free trial is active until ${expiresAt.toUTCString()}.`,
+    }).catch(() => undefined);
+  }
+  return txOutcome;
 }
 
 export async function submitManualPayment(
@@ -998,6 +1151,7 @@ export async function submitManualPayment(
       title: 'Payment Submitted for Verification',
       body: `We received your ${method.name} submission (${cleanRef}) for ${plan.name}. A Super Admin will review and activate your subscription shortly.`,
       metadata: { submissionId: submission.id, subscriptionId: subscription.id, reference: cleanRef },
+      skipLiveEmail: true,
     });
 
     await writeSubscriptionAudit(tx, {
@@ -1049,7 +1203,7 @@ export async function reviewPaymentSubmission(
     return { status: 400, error: 'Specify what additional evidence is required.' };
   }
 
-  return db.transaction(async (tx) => {
+  const outcome = await db.transaction(async (tx) => {
     const [subm] = await tx
       .select()
       .from(paymentSubmissions)
@@ -1122,6 +1276,7 @@ export async function reviewPaymentSubmission(
         title: 'Additional Payment Evidence Requested',
         body: `Review note for reference ${subm.transactionReference}: ${prompt}`,
         metadata: { submissionId: subm.id, subscriptionId: subm.subscriptionId },
+        skipLiveEmail: true,
       });
 
       await writeSubscriptionAudit(tx, {
@@ -1135,7 +1290,14 @@ export async function reviewPaymentSubmission(
         reason: prompt,
       });
 
-      return { status: 200 as const, submission: updatedSubm, subscription: updatedSub, approval };
+      return {
+        status: 200 as const,
+        submission: updatedSubm,
+        subscription: updatedSub,
+        approval,
+        emailSubject: 'Additional Payment Evidence Requested',
+        emailBody: `Review note for reference ${subm.transactionReference}: ${prompt}`,
+      };
     }
 
     if (params.decision === 'rejected') {
@@ -1183,6 +1345,7 @@ export async function reviewPaymentSubmission(
         title: 'Payment Rejected',
         body: `Your payment (${subm.transactionReference}) for ${plan.name} was rejected: ${reason}`,
         metadata: { submissionId: subm.id, reason },
+        skipLiveEmail: true,
       });
 
       await writeSubscriptionAudit(tx, {
@@ -1196,7 +1359,14 @@ export async function reviewPaymentSubmission(
         reason,
       });
 
-      return { status: 200 as const, submission: updatedSubm, subscription: updatedSub, approval };
+      return {
+        status: 200 as const,
+        submission: updatedSubm,
+        subscription: updatedSub,
+        approval,
+        emailSubject: 'Payment Rejected — QuickConnect CM',
+        emailBody: `Your payment (${subm.transactionReference}) for ${plan.name} was rejected: ${reason}`,
+      };
     }
 
     // --- APPROVED BY SUPER ADMIN ---
@@ -1244,6 +1414,8 @@ export async function reviewPaymentSubmission(
           startsAt: now,
           expiresAt: nextExpiresAt,
           renewedFromSubscriptionId: renewedFromId,
+          reminderSentAt: null,
+          expiredNoticeSentAt: null,
           updatedAt: now,
         })
         .where(eq(userSubscriptions.id, subId))
@@ -1291,7 +1463,7 @@ export async function reviewPaymentSubmission(
       .where(eq(paymentSubmissions.id, subm.id))
       .returning();
 
-    // Provision VPN entitlement inside same transaction
+    // Provision VPN & Developer API entitlements inside same transaction
     await reconcileUserEntitlement(tx, subm.userId);
 
     const [approval] = await tx
@@ -1326,6 +1498,7 @@ export async function reviewPaymentSubmission(
         planId: plan.id,
         expiresAt: nextExpiresAt.toISOString(),
       },
+      skipLiveEmail: true,
     });
 
     await writeSubscriptionAudit(tx, {
@@ -1349,8 +1522,32 @@ export async function reviewPaymentSubmission(
       submission: updatedSubm,
       subscription: activatedSub,
       approval,
+      emailSubject: `Subscription Approved: ${plan.name} is Active`,
+      emailBody: `Your payment (${subm.transactionReference}) was verified! ${plan.name} is now active until ${nextExpiresAt.toUTCString()}. Log in to manage VPN tunnels or issue Developer API keys.`,
     };
   });
+
+  if (!('error' in outcome)) {
+    const [recipient] = await db
+      .select({ email: users.email })
+      .from(users)
+      .where(eq(users.id, outcome.submission.userId))
+      .limit(1);
+    if (recipient?.email) {
+      void sendTransactionalEmail({
+        to: recipient.email,
+        subject: outcome.emailSubject,
+        bodyText: outcome.emailBody,
+      }).catch(() => undefined);
+    }
+    return {
+      status: outcome.status,
+      submission: outcome.submission,
+      subscription: outcome.subscription,
+      approval: outcome.approval,
+    };
+  }
+  return outcome;
 }
 
 export async function getAdminBillingReports(db: AppDatabase) {

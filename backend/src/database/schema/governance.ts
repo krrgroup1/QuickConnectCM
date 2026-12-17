@@ -190,6 +190,14 @@ export const runtimePlatformConfigs = pgTable('runtime_platform_configs', {
   jwtRefreshSecretEncrypted: text('jwt_refresh_secret_encrypted').notNull().default(''),
   passwordResetSecretEncrypted: text('password_reset_secret_encrypted').notNull().default(''),
   wgAgentSharedSecretEncrypted: text('wg_agent_shared_secret_encrypted').notNull().default(''),
+  smtpHost: text('smtp_host').notNull().default(''),
+  smtpPort: integer('smtp_port').notNull().default(587),
+  smtpUser: text('smtp_user').notNull().default(''),
+  smtpFrom: text('smtp_from')
+    .notNull()
+    .default('QuickConnect CM <no-reply@quickconnectcm.online>'),
+  smtpPasswordEncrypted: text('smtp_password_encrypted').notNull().default(''),
+  resendApiKeyEncrypted: text('resend_api_key_encrypted').notNull().default(''),
   updatedByUserId: uuid('updated_by_user_id').references(() => users.id, { onDelete: 'set null' }),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });

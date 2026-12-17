@@ -169,7 +169,7 @@ npm run build
 # Verify Neon Drizzle schema & migrations
 npm run db:check
 
-# Type-check backend & run all 12 API / RBAC / Usage / SEO tests
+# Type-check backend & run all API, RBAC, Developer Gateway & Expiration tests
 npx tsc -p backend/tsconfig.json --noEmit
 npx tsx --test backend/tests/api.test.ts
 
@@ -177,7 +177,27 @@ npx tsx --test backend/tests/api.test.ts
 npm run dev
 ```
 
+---
+
+## Part 7: Developer API Keys, Secrets & Automatic Plan Expiration Alerts
+
+### Developer API Plans & Real Gateway (`/api/v1/dev/*`)
+Developers and agencies can purchase dedicated **Developer API** plans (`plan_dev_starter`, `plan_dev_agency`, `plan_dev_enterprise`, or any custom Super Admin `developer_api`/`bundle` plan) and manage credentials inside **Subscriber Portal → Developer API Keys & Secrets**:
+- **Client Projects**: Isolate third-party applications (`qc_app_...` client IDs + AES-256-GCM sealed `whsec_...` HTTPS webhook signing secrets).
+- **Cryptographic API Keys**: Issues real `qc_sk_live_<64hex>` / `qc_sk_test_<64hex>` secret keys (stored as SHA-256 hashes, verified via `crypto.timingSafeEqual`, shown once on creation/rotation), paired with `qc_pk_...` publishable IDs and `qc_hmac_...` signing secrets.
+- **External Gateway Endpoints** (available at `https://quickconnectcm.online/api/v1/dev/*` and `https://quick-connect-cm-bmqv.vercel.app/api/v1/dev/*` using `X-API-Key` or `Authorization: Bearer`):
+  - `GET /api/v1/dev/whoami` — inspects entitlement quotas & active scopes.
+  - `GET /api/v1/dev/servers` — lists online WireGuard VPS nodes.
+  - `POST /api/v1/dev/peers` & `DELETE /api/v1/dev/peers/:id` — provisions/revokes WireGuard peers for external app users and renders `.conf` profiles.
+  - `GET /api/v1/dev/usage` — returns metered request usage and project activity.
+  - `POST /api/v1/dev/webhooks/test` — sends an SSRF-validated, HMAC-SHA256 signed webhook test event.
+
+### Strict Automatic Plan Expiration & Email Alerts
+- **Total Service Stop on Expiry**: When any paid plan or trial reaches `expiresAt`, background/serverless sweeps (`GET /api/v1/cron/expire-plans` hourly on Vercel/Netlify + live request reconciliation) transition `vpn_entitlements` to `expired` (0 devices/connections/quota), revoke all active WireGuard peers in Neon and across VPS nodes, and pause all Developer API keys/projects (`paused_expired` → HTTP `403 SUBSCRIPTION_EXPIRED`) until the subscriber renews or upgrades.
+- **Email Alerts**: Configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, or `RESEND_API_KEY` under **Config & Diagnostics → Runtime & Domains** (or env vars). Subscribers automatically receive email warnings before expiration (`subscriptionExpiringDaysBefore` days) and immediate notice when their plan expires or is approved.
+
 Additional documentation:
 - `/android/README.md` — Android Studio & Gradle build reference
 - `/docs/ARCHITECTURE_AND_DEPLOYMENT.md` — Full deployment, Search Console, AdSense & Neon PITR rollback guide
 - `/docs/SECURITY_AND_PRIVACY_POLICY.md` — No-logs policy, 500 GB carrier transparency & incident response
+

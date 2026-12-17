@@ -12,7 +12,9 @@ export type SecretConfigKey =
   | 'JWT_ACCESS_SECRET'
   | 'JWT_REFRESH_SECRET'
   | 'PASSWORD_RESET_SECRET'
-  | 'WG_AGENT_SHARED_SECRET';
+  | 'WG_AGENT_SHARED_SECRET'
+  | 'SMTP_PASSWORD'
+  | 'RESEND_API_KEY';
 
 export type RotatableSecretKey =
   | 'JWT_ACCESS_SECRET'
@@ -36,6 +38,10 @@ export interface RuntimePlatformConfigView {
   androidPackageName: string;
   androidSha256CertFingerprint: string;
   assetLinksPreviewUrl: string;
+  smtpHost: string;
+  smtpPort: number;
+  smtpUser: string;
+  smtpFrom: string;
   updatedAt: string | null;
   secrets: Record<SecretConfigKey, SecretStatusMetadata>;
 }
@@ -369,6 +375,13 @@ export async function getAdminRuntimeConfigView(
     androidSha256CertFingerprint:
       row?.androidSha256CertFingerprint?.trim() || baseline.androidSha256CertFingerprint,
     assetLinksPreviewUrl: `${appUrl.replace(/\/+$/, '')}/.well-known/assetlinks.json`,
+    smtpHost: row?.smtpHost?.trim() || process.env.SMTP_HOST?.trim() || '',
+    smtpPort: row?.smtpPort ?? (Number(process.env.SMTP_PORT || 587) || 587),
+    smtpUser: row?.smtpUser?.trim() || process.env.SMTP_USER?.trim() || '',
+    smtpFrom:
+      row?.smtpFrom?.trim() ||
+      process.env.SMTP_FROM?.trim() ||
+      'QuickConnect CM <no-reply@quickconnectcm.online>',
     updatedAt: row?.updatedAt ? row.updatedAt.toISOString() : null,
     secrets: {
       DATABASE_URL: buildSecretMeta(process.env.DATABASE_URL, row?.databaseUrlEncrypted, true),
@@ -397,8 +410,57 @@ export async function getAdminRuntimeConfigView(
         row?.wgAgentSharedSecretEncrypted,
         false,
       ),
+      SMTP_PASSWORD: buildSecretMeta(
+        process.env.SMTP_PASSWORD,
+        row?.smtpPasswordEncrypted,
+        false,
+      ),
+      RESEND_API_KEY: buildSecretMeta(
+        process.env.RESEND_API_KEY,
+        row?.resendApiKeyEncrypted,
+        false,
+      ),
     },
   };
+}
+
+export async function getEffectiveEmailConfigSafe(): Promise<{
+  smtpHost: string;
+  smtpPort: number;
+  smtpUser: string;
+  smtpPassword: string;
+  smtpFrom: string;
+  resendApiKey: string;
+}> {
+  const envFallback = {
+    smtpHost: process.env.SMTP_HOST?.trim() || '',
+    smtpPort: Number(process.env.SMTP_PORT || 587) || 587,
+    smtpUser: process.env.SMTP_USER?.trim() || '',
+    smtpPassword: process.env.SMTP_PASSWORD?.trim() || '',
+    smtpFrom:
+      process.env.SMTP_FROM?.trim() || 'QuickConnect CM <no-reply@quickconnectcm.online>',
+    resendApiKey: process.env.RESEND_API_KEY?.trim() || '',
+  };
+  if (!isNeonConfigured()) return envFallback;
+  try {
+    const db = getDb();
+    const [row] = await db
+      .select()
+      .from(runtimePlatformConfigs)
+      .where(eq(runtimePlatformConfigs.id, 'default'))
+      .limit(1);
+    if (!row) return envFallback;
+    return {
+      smtpHost: row.smtpHost?.trim() || envFallback.smtpHost,
+      smtpPort: row.smtpPort || envFallback.smtpPort,
+      smtpUser: row.smtpUser?.trim() || envFallback.smtpUser,
+      smtpPassword: unsealRuntimeSecret(row.smtpPasswordEncrypted) || envFallback.smtpPassword,
+      smtpFrom: row.smtpFrom?.trim() || envFallback.smtpFrom,
+      resendApiKey: unsealRuntimeSecret(row.resendApiKeyEncrypted) || envFallback.resendApiKey,
+    };
+  } catch {
+    return envFallback;
+  }
 }
 
 export async function updateRuntimePlatformConfig(
@@ -411,6 +473,12 @@ export async function updateRuntimePlatformConfig(
     secondaryApiDomain?: string;
     androidPackageName?: string;
     androidSha256CertFingerprint?: string;
+    smtpHost?: string;
+    smtpPort?: number;
+    smtpUser?: string;
+    smtpFrom?: string;
+    smtpPassword?: string;
+    resendApiKey?: string;
     databaseUrl?: string;
     databaseUrlUnpooled?: string;
     jwtAccessSecret?: string;
@@ -531,6 +599,32 @@ export async function updateRuntimePlatformConfig(
     existing?.wgAgentSharedSecretEncrypted,
     validateStrongSecret('WG_AGENT_SHARED_SECRET'),
   );
+  const smtpPasswordEncrypted = resolveEncryptedField(
+    'SMTP_PASSWORD',
+    input.smtpPassword,
+    existing?.smtpPasswordEncrypted,
+    (v) => v,
+  );
+  const resendApiKeyEncrypted = resolveEncryptedField(
+    'RESEND_API_KEY',
+    input.resendApiKey,
+    existing?.resendApiKeyEncrypted,
+    (v) => v,
+  );
+
+  const smtpHost =
+    input.smtpHost !== undefined ? input.smtpHost.trim() : existing?.smtpHost || '';
+  const smtpPort =
+    input.smtpPort !== undefined ? Math.min(65535, Math.max(1, input.smtpPort)) : existing?.smtpPort || 587;
+  const smtpUser =
+    input.smtpUser !== undefined ? input.smtpUser.trim() : existing?.smtpUser || '';
+  const smtpFrom =
+    input.smtpFrom !== undefined
+      ? input.smtpFrom.trim() || 'QuickConnect CM <no-reply@quickconnectcm.online>'
+      : existing?.smtpFrom || 'QuickConnect CM <no-reply@quickconnectcm.online>';
+
+  if (input.smtpHost !== undefined) changedFields.push('SMTP_HOST');
+  if (input.smtpUser !== undefined) changedFields.push('SMTP_USER');
 
   const now = new Date();
   await db.transaction(async (tx) => {
@@ -550,6 +644,12 @@ export async function updateRuntimePlatformConfig(
         jwtRefreshSecretEncrypted,
         passwordResetSecretEncrypted,
         wgAgentSharedSecretEncrypted,
+        smtpHost,
+        smtpPort,
+        smtpUser,
+        smtpFrom,
+        smtpPasswordEncrypted,
+        resendApiKeyEncrypted,
         updatedByUserId: actor.userId,
         updatedAt: now,
       })
@@ -568,6 +668,12 @@ export async function updateRuntimePlatformConfig(
           jwtRefreshSecretEncrypted,
           passwordResetSecretEncrypted,
           wgAgentSharedSecretEncrypted,
+          smtpHost,
+          smtpPort,
+          smtpUser,
+          smtpFrom,
+          smtpPasswordEncrypted,
+          resendApiKeyEncrypted,
           updatedByUserId: actor.userId,
           updatedAt: now,
         },

@@ -95,6 +95,7 @@ import {
 } from '../services/runtimeConfigService.js';
 import { attachBillingRoutes } from './billingRoutes.js';
 import { attachCmsAndUsageRoutes } from './cmsAndUsageRoutes.js';
+import { attachDeveloperRoutes } from './developerRoutes.js';
 
 function isPrivateOrLoopbackHost(host: string): boolean {
   const lower = host.trim().toLowerCase();
@@ -666,10 +667,13 @@ export function createApiV1Router(repoRootDir: string): express.Router {
           return { status: 404 as const, error: 'Selected server is not online' };
         }
 
-        if (entitlement.status !== 'enabled') {
+        if (
+          entitlement.status !== 'enabled' ||
+          (entitlement.expiresAt && entitlement.expiresAt.getTime() <= Date.now())
+        ) {
           return {
             status: 403 as const,
-            error: `VPN access is currently ${entitlement.status.replace('_', ' ')}. Subscribe or renew to connect.`,
+            error: `VPN access is currently ${entitlement.status.replace('_', ' ')}. Renew or upgrade your subscription to connect.`,
           };
         }
 
@@ -1759,6 +1763,12 @@ export function createApiV1Router(repoRootDir: string): express.Router {
         featuresJson: z.array(z.string()).optional(),
         supportLevel: z.string().min(2).max(40).optional(),
         visibility: z.enum(['public', 'hidden', 'internal']).optional(),
+        planCategory: z.enum(['vpn_consumer', 'developer_api', 'bundle']).optional(),
+        apiMaxProjects: z.number().int().min(0).max(1000).optional(),
+        apiMaxKeys: z.number().int().min(0).max(5000).optional(),
+        apiMonthlyRequestLimit: z.number().int().min(0).max(1000000000).optional(),
+        apiRateLimitPerMin: z.number().int().min(1).max(100000).optional(),
+        apiAllowedScopesCsv: z.string().max(400).optional(),
         trialEligible: z.boolean().optional(),
         autoExpire: z.boolean().optional(),
         archived: z.boolean().optional(),
@@ -1983,6 +1993,8 @@ export function createApiV1Router(repoRootDir: string): express.Router {
     'JWT_REFRESH_SECRET',
     'PASSWORD_RESET_SECRET',
     'WG_AGENT_SHARED_SECRET',
+    'SMTP_PASSWORD',
+    'RESEND_API_KEY',
   ]);
 
   router.get('/admin/runtime-config', requireAuth, requireSuperAdmin, async (_req: AuthenticatedRequest, res: Response) => {
@@ -2003,12 +2015,18 @@ export function createApiV1Router(repoRootDir: string): express.Router {
         secondaryApiDomain: z.string().min(8).max(300).optional(),
         androidPackageName: z.string().min(3).max(160).optional(),
         androidSha256CertFingerprint: z.string().max(1000).optional(),
+        smtpHost: z.string().max(200).optional(),
+        smtpPort: z.number().int().min(1).max(65535).optional(),
+        smtpUser: z.string().max(200).optional(),
+        smtpFrom: z.string().max(240).optional(),
         databaseUrl: z.string().max(1000).optional(),
         databaseUrlUnpooled: z.string().max(1000).optional(),
         jwtAccessSecret: z.string().max(512).optional(),
         jwtRefreshSecret: z.string().max(512).optional(),
         passwordResetSecret: z.string().max(512).optional(),
         wgAgentSharedSecret: z.string().max(512).optional(),
+        smtpPassword: z.string().max(512).optional(),
+        resendApiKey: z.string().max(512).optional(),
         clearSecretKeys: z.array(runtimeSecretKeyEnum).optional(),
       })
       .safeParse(req.body ?? {});
@@ -2098,6 +2116,7 @@ export function createApiV1Router(repoRootDir: string): express.Router {
 
   attachBillingRoutes(router);
   attachCmsAndUsageRoutes(router);
+  attachDeveloperRoutes(router);
 
   return router;
 }

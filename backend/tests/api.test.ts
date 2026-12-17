@@ -593,6 +593,147 @@ test('supports dual primary domains (quickconnectcm.online & quick-connect-cm-bm
   }
 });
 
+test('generates real Developer API keys, validates SHA-256 timing-safe hashes, blocks SSRF webhooks, and signs HMAC payloads', async () => {
+  const crypto = await import('node:crypto');
+  const {
+    assertSafeWebhookUrl,
+    generateDeveloperClientId,
+    generateDeveloperKeyPair,
+    generateWebhookSecret,
+    hashDeveloperSecretKey,
+    signWebhookPayload,
+    timingSafeEqualHex,
+  } = await import('../src/services/developerApiService.js');
+
+  const clientId = generateDeveloperClientId();
+  assert.match(clientId, /^qc_app_[0-9a-f]{24}$/);
+
+  const whsec = generateWebhookSecret();
+  assert.match(whsec, /^whsec_[0-9a-f]{48}$/);
+
+  const livePair = generateDeveloperKeyPair('live');
+  assert.match(livePair.publicKeyId, /^qc_pk_live_[0-9a-f]{24}$/);
+  assert.match(livePair.rawSecretKey, /^qc_sk_live_[0-9a-f]{64}$/);
+  assert.match(livePair.rawHmacSigningSecret, /^qc_hmac_[0-9a-f]{48}$/);
+  assert.equal(
+    timingSafeEqualHex(hashDeveloperSecretKey(livePair.rawSecretKey), livePair.secretHash),
+    true,
+  );
+  assert.equal(
+    timingSafeEqualHex(hashDeveloperSecretKey('qc_sk_live_wrongkey'), livePair.secretHash),
+    false,
+  );
+
+  const testPair = generateDeveloperKeyPair('sandbox');
+  assert.match(testPair.publicKeyId, /^qc_pk_test_[0-9a-f]{24}$/);
+  assert.match(testPair.rawSecretKey, /^qc_sk_test_[0-9a-f]{64}$/);
+
+  // SSRF defense on developer webhook URLs
+  await assert.rejects(() => assertSafeWebhookUrl('http://example.com/hook'), /HTTPS/i);
+  await assert.rejects(() => assertSafeWebhookUrl('https://localhost/hook'), /private network/i);
+  await assert.rejects(() => assertSafeWebhookUrl('https://127.0.0.1/hook'), /private network/i);
+  await assert.rejects(() => assertSafeWebhookUrl('https://169.254.169.254/latest'), /private network/i);
+  await assert.rejects(() => assertSafeWebhookUrl('https://10.0.0.12/hook'), /private network/i);
+  await assert.rejects(() => assertSafeWebhookUrl('https://metadata.internal/hook'), /private network/i);
+
+  const ts = 1775000000;
+  const payload = JSON.stringify({ event: 'webhook.test', projectId: 'proj_1' });
+  const sig = signWebhookPayload(whsec, ts, payload);
+  const expectedHex = crypto.createHmac('sha256', whsec).update(`${ts}.${payload}`).digest('hex');
+  assert.equal(sig, `t=${ts},v1=${expectedHex}`);
+});
+
+test('enforces authentication and RBAC on Developer Portal, Gateway, Test Email, and Cron expiration endpoints plus Drizzle migration 0004', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+
+  const mig4Path = path.resolve('backend/src/database/migrations/0004_messy_switch.sql');
+  assert.equal(fs.existsSync(mig4Path), true);
+  const mig4Sql = fs.readFileSync(mig4Path, 'utf8');
+  for (const tbl of [
+    'developer_api_entitlements',
+    'developer_projects',
+    'developer_api_keys',
+    'developer_api_usage_logs',
+    'developer_api_peers',
+  ]) {
+    assert.ok(mig4Sql.includes(`"${tbl}"`), `Migration 0004 should create ${tbl}`);
+  }
+  assert.ok(mig4Sql.includes('"reminder_sent_at"'), 'Migration 0004 should add reminder_sent_at');
+  assert.ok(mig4Sql.includes('"smtp_host"'), 'Migration 0004 should add smtp_host');
+
+  const { default: app } = await import('../../api/index.js');
+  const http = await import('node:http');
+  const server = http.createServer(app);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+
+  try {
+    const address = server.address();
+    assert.ok(address && typeof address === 'object');
+    const baseUrl = `http://127.0.0.1:${address.port}`;
+
+    // External Developer API Gateway rejects missing / malformed API keys cleanly
+    const whoamiMissing = await fetch(`${baseUrl}/api/v1/dev/whoami`);
+    assert.equal(whoamiMissing.status, 401);
+
+    const whoamiBadFormat = await fetch(`${baseUrl}/api/v1/dev/whoami`, {
+      headers: { 'X-API-Key': 'not-a-valid-key' },
+    });
+    assert.equal(whoamiBadFormat.status, 401);
+
+    // Subscriber Developer workspace requires JWT
+    const devWsUnauth = await fetch(`${baseUrl}/api/v1/developer/workspace`);
+    assert.equal(devWsUnauth.status, 401);
+
+    // Cron endpoint requires CRON_SECRET / Vercel Cron / Admin auth
+    const cronUnauth = await fetch(`${baseUrl}/api/v1/cron/expire-plans`);
+    assert.equal(cronUnauth.status, 401);
+
+    const subscriberToken = signAccessToken({
+      sub: '00000000-0000-0000-0000-000000000099',
+      email: 'subscriber@quickconnectcm.online',
+      role: 'subscriber',
+    });
+    const operatorAdminToken = signAccessToken({
+      sub: '00000000-0000-0000-0000-000000000088',
+      email: 'operator@quickconnectcm.online',
+      role: 'admin',
+    });
+
+    const devAdminRoutes: Array<{ method: 'GET' | 'POST'; path: string }> = [
+      { method: 'GET', path: '/api/v1/admin/developer/overview' },
+      { method: 'POST', path: '/api/v1/admin/developer/keys/key_test/revoke' },
+      { method: 'POST', path: '/api/v1/admin/runtime-config/test-email' },
+    ];
+
+    for (const route of devAdminRoutes) {
+      const unauth = await fetch(`${baseUrl}${route.path}`, { method: route.method });
+      assert.equal(unauth.status, 401, `${route.method} ${route.path} should require auth`);
+
+      const sub = await fetch(`${baseUrl}${route.path}`, {
+        method: route.method,
+        headers: { Authorization: `Bearer ${subscriberToken}` },
+      });
+      assert.equal(sub.status, 403, `${route.method} ${route.path} should reject subscriber`);
+
+      if (route.method !== 'GET') {
+        const op = await fetch(`${baseUrl}${route.path}`, {
+          method: route.method,
+          headers: { Authorization: `Bearer ${operatorAdminToken}` },
+        });
+        assert.equal(
+          op.status,
+          403,
+          `${route.method} ${route.path} should reject non-super admin`,
+        );
+      }
+    }
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+
 
 
 

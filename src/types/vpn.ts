@@ -3,6 +3,7 @@ export type ServerStatus = 'online' | 'offline' | 'maintenance' | 'unverified';
 export type ServiceStandard = 'Low' | 'Medium' | 'High' | 'Very High' | 'Extra High';
 export type BillingPeriod = 'daily' | 'weekly' | 'monthly' | 'quarterly' | 'annually' | 'custom';
 export type PlanVisibility = 'public' | 'hidden' | 'internal';
+export type PlanCategory = 'vpn_consumer' | 'developer_api' | 'bundle';
 
 export type SubscriptionLifecycleStatus =
   | 'pending_payment'
@@ -151,6 +152,12 @@ export interface SubscriptionPlan {
   featuresJson: string[];
   supportLevel: string;
   visibility: PlanVisibility;
+  planCategory?: PlanCategory;
+  apiMaxProjects?: number;
+  apiMaxKeys?: number;
+  apiMonthlyRequestLimit?: number;
+  apiRateLimitPerMin?: number;
+  apiAllowedScopesCsv?: string;
   trialEligible: boolean;
   autoExpire: boolean;
   archived: boolean;
@@ -823,7 +830,9 @@ export type SecretConfigKey =
   | 'JWT_ACCESS_SECRET'
   | 'JWT_REFRESH_SECRET'
   | 'PASSWORD_RESET_SECRET'
-  | 'WG_AGENT_SHARED_SECRET';
+  | 'WG_AGENT_SHARED_SECRET'
+  | 'SMTP_PASSWORD'
+  | 'RESEND_API_KEY';
 
 export type RotatableSecretKey =
   | 'JWT_ACCESS_SECRET'
@@ -847,6 +856,10 @@ export interface RuntimePlatformConfigView {
   androidPackageName: string;
   androidSha256CertFingerprint: string;
   assetLinksPreviewUrl: string;
+  smtpHost: string;
+  smtpPort: number;
+  smtpUser: string;
+  smtpFrom: string;
   updatedAt: string | null;
   secrets: Record<SecretConfigKey, SecretStatusMetadata>;
 }
@@ -857,5 +870,107 @@ export interface NeonDbConnectionTestResult {
   host?: string;
   database?: string;
   error?: string;
+}
+
+export interface TestEmailResult {
+  sent: boolean;
+  provider: 'smtp' | 'resend' | 'unconfigured';
+  messageId?: string;
+  error?: string;
+}
+
+export interface DeveloperApiEntitlement {
+  id: string;
+  userId: string;
+  userEmail?: string;
+  subscriptionId: string | null;
+  planId: string | null;
+  status: 'enabled' | 'expired' | 'suspended' | 'inactive';
+  maxProjects: number;
+  maxApiKeys: number;
+  monthlyRequestLimit: number;
+  monthlyRequestsUsed: number;
+  rateLimitPerMin: number;
+  allowedScopesCsv: string;
+  usageResetAt: string | null;
+  expiresAt: string | null;
+  updatedAt: string;
+}
+
+export interface DeveloperProjectView {
+  id: string;
+  userId: string;
+  userEmail?: string;
+  name: string;
+  slug: string;
+  description: string;
+  clientId: string;
+  webhookUrl: string;
+  webhookSecretPreview?: string;
+  allowedOriginsJson?: string[];
+  status: 'active' | 'paused_expired' | 'disabled';
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface DeveloperApiKeyView {
+  id: string;
+  projectId: string;
+  userId?: string;
+  userEmail?: string;
+  name: string;
+  environment: 'live' | 'sandbox';
+  publicKeyId: string;
+  keyPrefix: string;
+  maskedSecretKey: string;
+  signingSecretPreview?: string;
+  scopesJson: string[];
+  status: 'active' | 'paused_expired' | 'revoked';
+  pausedReason: string | null;
+  lastUsedAt: string | null;
+  requestCount: number;
+  expiresAt: string | null;
+  revokedAt: string | null;
+  createdAt: string;
+}
+
+export interface DeveloperApiUsageLog {
+  id: string;
+  userId: string;
+  projectId: string;
+  apiKeyId: string | null;
+  endpoint: string;
+  method: string;
+  statusCode: number;
+  latencyMs: number;
+  ipAddress: string | null;
+  createdAt: string;
+}
+
+export interface DeveloperApiPeerView {
+  id: string;
+  projectId: string;
+  peerId: string;
+  externalUserId: string;
+  createdAt: string;
+  serverId: string;
+  assignedIp: string;
+  status: string;
+}
+
+export interface DeveloperWorkspaceResponse {
+  entitlement: DeveloperApiEntitlement;
+  projects: DeveloperProjectView[];
+  keys: DeveloperApiKeyView[];
+  usageLogs: DeveloperApiUsageLog[];
+  developerPeers: DeveloperApiPeerView[];
+  availableScopes: string[];
+}
+
+export interface AdminDeveloperOverviewResponse {
+  entitlements: DeveloperApiEntitlement[];
+  projects: DeveloperProjectView[];
+  keys: DeveloperApiKeyView[];
+  usageLogs: DeveloperApiUsageLog[];
 }
 

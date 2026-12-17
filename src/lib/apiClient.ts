@@ -1,5 +1,6 @@
 import type {
   ActiveSubscriptionRow,
+  AdminDeveloperOverviewResponse,
   AdminOverviewBundle,
   AdminUsageOverviewResponse,
   AuthSessionUser,
@@ -9,6 +10,9 @@ import type {
   BootstrapStatusResponse,
   ContactMessage,
   DataAddonPackage,
+  DeveloperApiKeyView,
+  DeveloperProjectView,
+  DeveloperWorkspaceResponse,
   EntitlementUsageSummary,
   FxRateRow,
   GlobalSettingsBundle,
@@ -27,6 +31,7 @@ import type {
   SubscriptionAuditLogRow,
   SubscriptionPlan,
   SubscriptionTier,
+  TestEmailResult,
   TrialPolicySettings,
   UserBillingMeResponse,
   VpnEntitlementRow,
@@ -896,12 +901,18 @@ export function saveRuntimeConfig(payload: {
   secondaryApiDomain?: string;
   androidPackageName?: string;
   androidSha256CertFingerprint?: string;
+  smtpHost?: string;
+  smtpPort?: number;
+  smtpUser?: string;
+  smtpFrom?: string;
   databaseUrl?: string;
   databaseUrlUnpooled?: string;
   jwtAccessSecret?: string;
   jwtRefreshSecret?: string;
   passwordResetSecret?: string;
   wgAgentSharedSecret?: string;
+  smtpPassword?: string;
+  resendApiKey?: string;
   clearSecretKeys?: SecretConfigKey[];
 }): Promise<{ ok: boolean; config: RuntimePlatformConfigView }> {
   return requestJson('/api/v1/admin/runtime-config', {
@@ -928,6 +939,114 @@ export function testRuntimeDatabaseUrl(
   return requestJson('/api/v1/admin/runtime-config/test-db', {
     method: 'POST',
     body: JSON.stringify({ connectionString }),
+  });
+}
+
+export function testRuntimeEmailDelivery(toEmail: string): Promise<TestEmailResult> {
+  return requestJson('/api/v1/admin/runtime-config/test-email', {
+    method: 'POST',
+    body: JSON.stringify({ toEmail }),
+  });
+}
+
+// --- Developer API Keys, Secrets & Client Projects Portal ---
+export function fetchDeveloperWorkspace(): Promise<DeveloperWorkspaceResponse> {
+  return requestJson('/api/v1/developer/workspace');
+}
+
+export function createDeveloperProjectApi(payload: {
+  name: string;
+  description?: string;
+  webhookUrl?: string;
+  allowedOrigins?: string[];
+}): Promise<{ project: DeveloperProjectView; webhookSecret: string }> {
+  return requestJson('/api/v1/developer/projects', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateDeveloperProjectApi(
+  id: string,
+  payload: {
+    name?: string;
+    description?: string;
+    webhookUrl?: string;
+    status?: 'active' | 'disabled';
+  },
+): Promise<{ project: DeveloperProjectView }> {
+  return requestJson(`/api/v1/developer/projects/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function rotateProjectWebhookSecretApi(projectId: string): Promise<{
+  projectId: string;
+  webhookSecret: string;
+  webhookSecretPreview: string;
+}> {
+  return requestJson(`/api/v1/developer/projects/${encodeURIComponent(projectId)}/rotate-webhook-secret`, {
+    method: 'POST',
+  });
+}
+
+export function createDeveloperApiKeyApi(payload: {
+  projectId: string;
+  name: string;
+  environment: 'live' | 'sandbox';
+  scopes?: string[];
+  expiresInDays?: number;
+}): Promise<{
+  key: DeveloperApiKeyView;
+  secretKey: string;
+  hmacSigningSecret: string;
+}> {
+  return requestJson('/api/v1/developer/keys', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function rotateDeveloperApiKeyApi(keyId: string): Promise<{
+  revokedKeyId: string;
+  key: DeveloperApiKeyView;
+  secretKey: string;
+  hmacSigningSecret: string;
+}> {
+  return requestJson(`/api/v1/developer/keys/${encodeURIComponent(keyId)}/rotate`, {
+    method: 'POST',
+  });
+}
+
+export function revokeDeveloperApiKeyApi(keyId: string): Promise<{ ok: boolean; id: string }> {
+  return requestJson(`/api/v1/developer/keys/${encodeURIComponent(keyId)}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function testDeveloperGatewayWhoami(rawSecretKey: string): Promise<Record<string, unknown>> {
+  const resp = await fetch('/api/v1/dev/whoami', {
+    headers: { 'X-API-Key': rawSecretKey.trim() },
+  });
+  const body = (await resp.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!resp.ok) {
+    throw new Error(String(body.error || `Gateway returned HTTP ${resp.status}`));
+  }
+  return body;
+}
+
+export function fetchAdminDeveloperOverview(): Promise<AdminDeveloperOverviewResponse> {
+  return requestJson('/api/v1/admin/developer/overview');
+}
+
+export function adminRevokeDeveloperKeyApi(
+  keyId: string,
+  reason: string,
+): Promise<{ ok: boolean; key: DeveloperApiKeyView }> {
+  return requestJson(`/api/v1/admin/developer/keys/${encodeURIComponent(keyId)}/revoke`, {
+    method: 'POST',
+    body: JSON.stringify({ reason }),
   });
 }
 

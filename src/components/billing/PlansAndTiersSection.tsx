@@ -11,6 +11,7 @@ import {
 } from '../../lib/apiClient';
 import type {
   BillingPeriod,
+  PlanCategory,
   PlanVisibility,
   ServiceStandard,
   SubscriptionPlan,
@@ -75,6 +76,12 @@ export const PlansAndTiersSection: React.FC<PlansAndTiersSectionProps> = ({
     featuresJson: ['Priority WireGuard routing', 'Cameroon carrier failover'],
     supportLevel: 'standard',
     visibility: 'public',
+    planCategory: 'vpn_consumer',
+    apiMaxProjects: 0,
+    apiMaxKeys: 0,
+    apiMonthlyRequestLimit: 0,
+    apiRateLimitPerMin: 0,
+    apiAllowedScopesCsv: '',
     trialEligible: true,
     autoExpire: true,
     archived: false,
@@ -135,6 +142,12 @@ export const PlansAndTiersSection: React.FC<PlansAndTiersSectionProps> = ({
         bandwidthLimitMbps: Number(editingPlan.bandwidthLimitMbps),
         priorityLevel: Number(editingPlan.priorityLevel),
         displayOrder: Number(editingPlan.displayOrder),
+        planCategory: editingPlan.planCategory || 'vpn_consumer',
+        apiMaxProjects: Number(editingPlan.apiMaxProjects ?? 0),
+        apiMaxKeys: Number(editingPlan.apiMaxKeys ?? 0),
+        apiMonthlyRequestLimit: Number(editingPlan.apiMonthlyRequestLimit ?? 0),
+        apiRateLimitPerMin: Number(editingPlan.apiRateLimitPerMin ?? 0),
+        apiAllowedScopesCsv: String(editingPlan.apiAllowedScopesCsv || ''),
       };
       if (creatingPlan) {
         await createAdminPlan(payload);
@@ -311,6 +324,12 @@ export const PlansAndTiersSection: React.FC<PlansAndTiersSectionProps> = ({
                           ? 'All Locations'
                           : `${plan.allowedLocationIdsJson.length} selected`}
                       </div>
+                      {(plan.apiMaxKeys || 0) > 0 && (
+                        <div className="text-[#F97316]">
+                          API ({plan.planCategory}): {plan.apiMaxProjects} proj · {plan.apiMaxKeys}{' '}
+                          keys · {(plan.apiMonthlyRequestLimit || 0).toLocaleString()} req/mo
+                        </div>
+                      )}
                     </div>
                   </div>
 
@@ -601,6 +620,88 @@ export const PlansAndTiersSection: React.FC<PlansAndTiersSectionProps> = ({
                     onChange={(e) =>
                       setEditingPlan({ ...editingPlan, allowedProtocolsCsv: e.target.value })
                     }
+                    className="w-full bg-[#0B0D10] border border-zinc-800 rounded-lg px-3 py-2 font-mono text-white"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-xs text-zinc-400">Plan Category</span>
+                  <select
+                    value={editingPlan.planCategory || 'vpn_consumer'}
+                    onChange={(e) =>
+                      setEditingPlan({
+                        ...editingPlan,
+                        planCategory: e.target.value as PlanCategory,
+                      })
+                    }
+                    className="w-full bg-[#0B0D10] border border-zinc-800 rounded-lg px-3 py-2 text-white"
+                  >
+                    <option value="vpn_consumer">Consumer VPN</option>
+                    <option value="developer_api">Developer API</option>
+                    <option value="bundle">VPN + Developer API Bundle</option>
+                  </select>
+                </label>
+                <label className="space-y-1">
+                  <span className="text-xs text-zinc-400">API Max Projects</span>
+                  <input
+                    type="number"
+                    min={0}
+                    value={editingPlan.apiMaxProjects ?? 0}
+                    onChange={(e) =>
+                      setEditingPlan({ ...editingPlan, apiMaxProjects: Number(e.target.value) })
+                    }
+                    className="w-full bg-[#0B0D10] border border-zinc-800 rounded-lg px-3 py-2 font-mono text-white"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-xs text-zinc-400">API Max Keys</span>
+                  <input
+                    type="number"
+                    min={0}
+                    value={editingPlan.apiMaxKeys ?? 0}
+                    onChange={(e) =>
+                      setEditingPlan({ ...editingPlan, apiMaxKeys: Number(e.target.value) })
+                    }
+                    className="w-full bg-[#0B0D10] border border-zinc-800 rounded-lg px-3 py-2 font-mono text-white"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-xs text-zinc-400">API Monthly Requests</span>
+                  <input
+                    type="number"
+                    min={0}
+                    value={editingPlan.apiMonthlyRequestLimit ?? 0}
+                    onChange={(e) =>
+                      setEditingPlan({
+                        ...editingPlan,
+                        apiMonthlyRequestLimit: Number(e.target.value),
+                      })
+                    }
+                    className="w-full bg-[#0B0D10] border border-zinc-800 rounded-lg px-3 py-2 font-mono text-white"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-xs text-zinc-400">API Rate Limit (req/min)</span>
+                  <input
+                    type="number"
+                    min={0}
+                    value={editingPlan.apiRateLimitPerMin ?? 0}
+                    onChange={(e) =>
+                      setEditingPlan({
+                        ...editingPlan,
+                        apiRateLimitPerMin: Number(e.target.value),
+                      })
+                    }
+                    className="w-full bg-[#0B0D10] border border-zinc-800 rounded-lg px-3 py-2 font-mono text-white"
+                  />
+                </label>
+                <label className="space-y-1 sm:col-span-2">
+                  <span className="text-xs text-zinc-400">API Allowed Scopes (comma-separated)</span>
+                  <input
+                    value={editingPlan.apiAllowedScopesCsv || ''}
+                    onChange={(e) =>
+                      setEditingPlan({ ...editingPlan, apiAllowedScopesCsv: e.target.value })
+                    }
+                    placeholder="servers:read,peers:write,usage:read,webhooks:write"
                     className="w-full bg-[#0B0D10] border border-zinc-800 rounded-lg px-3 py-2 font-mono text-white"
                   />
                 </label>

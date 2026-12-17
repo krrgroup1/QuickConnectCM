@@ -110,6 +110,12 @@ const planPayloadSchema = z.object({
   featuresJson: z.array(z.string()).default([]),
   supportLevel: z.string().min(2).max(40).default('standard'),
   visibility: z.enum(['public', 'hidden', 'internal']).default('public'),
+  planCategory: z.enum(['vpn_consumer', 'developer_api', 'bundle']).default('vpn_consumer'),
+  apiMaxProjects: z.number().int().min(0).max(1000).default(0),
+  apiMaxKeys: z.number().int().min(0).max(5000).default(0),
+  apiMonthlyRequestLimit: z.number().int().min(0).max(1000000000).default(0),
+  apiRateLimitPerMin: z.number().int().min(1).max(100000).default(60),
+  apiAllowedScopesCsv: z.string().max(400).default(''),
   trialEligible: z.boolean().default(true),
   autoExpire: z.boolean().default(true),
   archived: z.boolean().default(false),
@@ -1566,6 +1572,11 @@ export function attachBillingRoutes(router: express.Router): void {
         nextTierId = plan.tierId;
       }
 
+      const resetNotices =
+        parsed.data.action === 'activate' ||
+        parsed.data.action === 'renew' ||
+        parsed.data.action === 'extend';
+
       const [updated] = await db
         .update(userSubscriptions)
         .set({
@@ -1575,6 +1586,7 @@ export function attachBillingRoutes(router: express.Router): void {
           expiresAt: nextExpiresAt,
           suspendedReason,
           cancelledAt,
+          ...(resetNotices ? { reminderSentAt: null, expiredNoticeSentAt: null } : {}),
           updatedAt: now,
         })
         .where(eq(userSubscriptions.id, sub.id))

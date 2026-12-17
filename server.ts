@@ -4,6 +4,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import { createApiApp } from './backend/src/app.js';
+import { ensureSchemaMigrated, getDb, isNeonConfigured } from './backend/src/config/database.js';
+import { sweepExpiredEntitlements } from './backend/src/services/subscriptionService.js';
 
 dotenv.config();
 
@@ -33,6 +35,17 @@ async function startServer(): Promise<void> {
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }
+
+  // Standalone Node runtime: enforce automatic plan expiration & expiring-soon email reminders every 5 minutes
+  const sweepTimer = setInterval(() => {
+    if (!isNeonConfigured()) return;
+    void ensureSchemaMigrated(__dirname)
+      .then(() => sweepExpiredEntitlements(getDb()))
+      .catch((err) => {
+        console.warn('Periodic expiration sweep skipped:', err instanceof Error ? err.message : err);
+      });
+  }, 5 * 60_000);
+  sweepTimer.unref();
 
   const port = Number(process.env.PORT) || 3000;
   httpServer.listen(port, '0.0.0.0', () => {

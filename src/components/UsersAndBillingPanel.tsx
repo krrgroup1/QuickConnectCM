@@ -1,12 +1,17 @@
-import React, { useMemo, useState } from 'react';
-import { UserCheck, UserX } from 'lucide-react';
-import { updateUserAccountStatus } from '../lib/apiClient';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Ban, Code2, RefreshCw, UserCheck, UserX } from 'lucide-react';
+import {
+  adminRevokeDeveloperKeyApi,
+  fetchAdminDeveloperOverview,
+  updateUserAccountStatus,
+} from '../lib/apiClient';
 import { DataAllowanceAdminSection } from './billing/DataAllowanceAdminSection';
 import { PlansAndTiersSection } from './billing/PlansAndTiersSection';
 import { TrialAndPaymentsConfigSection } from './billing/TrialAndPaymentsConfigSection';
 import { VerificationAndLifecycleSection } from './billing/VerificationAndLifecycleSection';
 import type {
   ActiveSubscriptionRow,
+  AdminDeveloperOverviewResponse,
   AdminUserRow,
   GlobalSettingsBundle,
   PaymentMethodRow,
@@ -43,6 +48,7 @@ type BillingSection =
   | 'payment_methods'
   | 'subscriptions'
   | 'entitlements'
+  | 'developer_api'
   | 'reports'
   | 'users';
 
@@ -68,8 +74,28 @@ export const UsersAndBillingPanel: React.FC<UsersAndBillingPanelProps> = ({
   );
   const [search, setSearch] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [devOverview, setDevOverview] = useState<AdminDeveloperOverviewResponse | null>(null);
+  const [devLoading, setDevLoading] = useState(false);
 
   const isSuperAdmin = currentUserRole === 'super_admin';
+
+  const loadDevOverview = useCallback(async () => {
+    setDevLoading(true);
+    try {
+      const res = await fetchAdminDeveloperOverview();
+      setDevOverview(res);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to load Developer API overview');
+    } finally {
+      setDevLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (section === 'developer_api') {
+      void loadDevOverview();
+    }
+  }, [section, loadDevOverview]);
 
   const subByUser = useMemo(() => {
     const map = new Map<string, ActiveSubscriptionRow>();
@@ -145,6 +171,7 @@ export const UsersAndBillingPanel: React.FC<UsersAndBillingPanelProps> = ({
               ['payment_methods', 'Payment Methods & FX'],
               ['subscriptions', 'Subscriptions'],
               ['entitlements', 'VPN Entitlements'],
+              ['developer_api', 'Developer API Keys'],
               ['reports', 'Reports & Analytics'],
               ['users', 'Accounts'],
             ] as const
@@ -218,6 +245,128 @@ export const UsersAndBillingPanel: React.FC<UsersAndBillingPanelProps> = ({
           isSuperAdmin={isSuperAdmin}
           onRefresh={onRefresh}
         />
+      )}
+
+      {section === 'developer_api' && (
+        <div className="space-y-6">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 text-sm font-semibold text-white">
+              <Code2 className="w-4 h-4 text-[#F97316]" /> Developer API Keys, Projects &amp; Gateway Activity
+            </div>
+            <button
+              type="button"
+              onClick={() => void loadDevOverview()}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-800 text-xs text-zinc-300 hover:border-zinc-700"
+            >
+              <RefreshCw className="w-3.5 h-3.5" /> Refresh
+            </button>
+          </div>
+
+          {devLoading && !devOverview ? (
+            <div className="bg-[#12161C] border border-zinc-800/80 rounded-xl p-8 text-xs text-zinc-400">
+              Loading Developer API platform state...
+            </div>
+          ) : devOverview ? (
+            <>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
+                <div className="bg-[#12161C] border border-zinc-800 rounded-xl p-4">
+                  <div className="text-zinc-500">Developer Entitlements</div>
+                  <div className="text-xl text-white mt-1">{devOverview.entitlements.length}</div>
+                </div>
+                <div className="bg-[#12161C] border border-zinc-800 rounded-xl p-4">
+                  <div className="text-zinc-500">Client Projects</div>
+                  <div className="text-xl text-white mt-1">{devOverview.projects.length}</div>
+                </div>
+                <div className="bg-[#12161C] border border-zinc-800 rounded-xl p-4">
+                  <div className="text-zinc-500">Active API Keys</div>
+                  <div className="text-xl text-emerald-400 mt-1">
+                    {devOverview.keys.filter((k) => k.status === 'active').length}
+                  </div>
+                </div>
+                <div className="bg-[#12161C] border border-zinc-800 rounded-xl p-4">
+                  <div className="text-zinc-500">Paused (Expired) Keys</div>
+                  <div className="text-xl text-amber-400 mt-1">
+                    {devOverview.keys.filter((k) => k.status === 'paused_expired').length}
+                  </div>
+                </div>
+              </div>
+
+              <div className="bg-[#12161C] border border-zinc-800/80 rounded-xl overflow-hidden">
+                <div className="px-5 py-3.5 border-b border-zinc-800/80 text-sm font-semibold text-white">
+                  Issued Developer API Keys ({devOverview.keys.length})
+                </div>
+                {devOverview.keys.length === 0 ? (
+                  <div className="p-8 text-center text-xs text-zinc-400">
+                    No developer API keys issued yet.
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="border-b border-zinc-800 text-zinc-400 bg-zinc-900/40">
+                          <th className="py-2.5 px-4">Key &amp; Prefix</th>
+                          <th className="py-2.5 px-4">Developer</th>
+                          <th className="py-2.5 px-4">Status</th>
+                          <th className="py-2.5 px-4 text-right">Requests</th>
+                          {isSuperAdmin && <th className="py-2.5 px-4 text-right">Control</th>}
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-zinc-800/60 font-mono">
+                        {devOverview.keys.map((k) => (
+                          <tr key={k.id}>
+                            <td className="py-2.5 px-4">
+                              <div className="font-sans font-medium text-white">{k.name}</div>
+                              <div className="text-zinc-500">{k.maskedSecretKey}</div>
+                            </td>
+                            <td className="py-2.5 px-4 text-zinc-300">
+                              {k.userEmail || k.userId}
+                            </td>
+                            <td className="py-2.5 px-4 uppercase">
+                              <span
+                                className={
+                                  k.status === 'active'
+                                    ? 'text-emerald-400'
+                                    : k.status === 'paused_expired'
+                                    ? 'text-amber-400'
+                                    : 'text-red-400'
+                                }
+                              >
+                                {k.status}
+                              </span>
+                            </td>
+                            <td className="py-2.5 px-4 text-right text-zinc-300">
+                              {k.requestCount.toLocaleString()}
+                            </td>
+                            {isSuperAdmin && (
+                              <td className="py-2.5 px-4 text-right">
+                                {k.status !== 'revoked' && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      void adminRevokeDeveloperKeyApi(
+                                        k.id,
+                                        'Revoked by Super Admin in Governance Console',
+                                      )
+                                        .then(loadDevOverview)
+                                        .catch((e) => setErrorMsg(e.message))
+                                    }
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-zinc-800 text-red-400 hover:border-red-700 font-sans"
+                                  >
+                                    <Ban className="w-3 h-3" /> Revoke
+                                  </button>
+                                )}
+                              </td>
+                            )}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </>
+          ) : null}
+        </div>
       )}
 
       {section === 'users' && (

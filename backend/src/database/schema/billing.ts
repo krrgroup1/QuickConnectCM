@@ -85,6 +85,12 @@ export const subscriptionPlans = pgTable(
     featuresJson: jsonb('features_json').$type<string[]>().notNull().default([]),
     supportLevel: text('support_level').notNull().default('standard'),
     visibility: text('visibility').notNull().default('public'),
+    planCategory: text('plan_category').notNull().default('vpn_consumer'),
+    apiMaxProjects: integer('api_max_projects').notNull().default(0),
+    apiMaxKeys: integer('api_max_keys').notNull().default(0),
+    apiMonthlyRequestLimit: integer('api_monthly_request_limit').notNull().default(0),
+    apiRateLimitPerMin: integer('api_rate_limit_per_min').notNull().default(60),
+    apiAllowedScopesCsv: text('api_allowed_scopes_csv').notNull().default(''),
     trialEligible: boolean('trial_eligible').notNull().default(true),
     autoExpire: boolean('auto_expire').notNull().default(true),
     archived: boolean('archived').notNull().default(false),
@@ -100,6 +106,10 @@ export const subscriptionPlans = pgTable(
       sql`${t.billingPeriod} IN ('daily', 'weekly', 'monthly', 'quarterly', 'annually', 'custom')`,
     ),
     check('sub_plans_visibility_chk', sql`${t.visibility} IN ('public', 'hidden', 'internal')`),
+    check(
+      'sub_plans_category_chk',
+      sql`${t.planCategory} IN ('vpn_consumer', 'developer_api', 'bundle')`,
+    ),
   ],
 );
 
@@ -125,6 +135,8 @@ export const userSubscriptions = pgTable(
     cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
     autoExpire: boolean('auto_expire').notNull().default(true),
     renewedFromSubscriptionId: uuid('renewed_from_subscription_id'),
+    reminderSentAt: timestamp('reminder_sent_at', { withTimezone: true }),
+    expiredNoticeSentAt: timestamp('expired_notice_sent_at', { withTimezone: true }),
     startsAt: timestamp('starts_at', { withTimezone: true }).defaultNow().notNull(),
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
