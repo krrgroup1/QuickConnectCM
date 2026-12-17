@@ -130,6 +130,14 @@ export interface SubscriptionPlan {
   currency: string;
   durationDays: number;
   dataQuotaGb: number;
+  uploadQuotaGb?: number;
+  downloadQuotaGb?: number;
+  dailyQuotaGb?: number;
+  weeklyQuotaGb?: number;
+  rolloverEnabled?: boolean;
+  throttleOnQuotaMbps?: number;
+  fairUseNote?: string;
+  isAddon?: boolean;
   maxDevices: number;
   maxSimultaneousConnections: number;
   bandwidthLimitMbps: number;
@@ -277,6 +285,27 @@ export interface NotificationConfigRow {
   templatesJson: Record<string, string>;
 }
 
+export interface EntitlementUsageSummary {
+  allowanceGb: number;
+  bonusDataGb: number;
+  rolloverGb: number;
+  allowanceBytes: number;
+  usedBytesTotal: number;
+  usedBytesUpload: number;
+  usedBytesDownload: number;
+  usedMb: number;
+  usedGb: number;
+  remainingBytes: number;
+  remainingGb: number;
+  percentUsed: number;
+  unlimitedData: boolean;
+  throttled: boolean;
+  throttleLimitMbps: number;
+  quotaEnforcementMode: string;
+  quotaExceeded: boolean;
+  lastSyncedAt: string | null;
+}
+
 export interface VpnEntitlementRow {
   id: string;
   userId: string;
@@ -296,6 +325,14 @@ export interface VpnEntitlementRow {
   maxConnections: number;
   bandwidthLimitMbps: number;
   dataQuotaGb: number;
+  usedBytesTotal?: number;
+  usedBytesUpload?: number;
+  usedBytesDownload?: number;
+  bonusDataGb?: number;
+  rolloverBytes?: number;
+  quotaEnforcementMode?: string;
+  throttled?: boolean;
+  throttleLimitMbps?: number;
   unlimitedBandwidth: boolean;
   unlimitedData: boolean;
   priorityLevel: number;
@@ -312,6 +349,7 @@ export interface VpnEntitlementRow {
   tier?: SubscriptionTier | null;
   plan?: SubscriptionPlan | null;
   clock?: RemainingClock;
+  usageSummary?: EntitlementUsageSummary;
 }
 
 export interface SubscriptionNotificationRow {
@@ -411,6 +449,24 @@ export interface AuditLog {
   createdAt: string;
 }
 
+export interface DataPoliciesConfig {
+  id?: string;
+  noBrowsingLogs?: boolean;
+  diagnosticRetentionDays?: number;
+  revokedPeerRetentionDays?: number;
+  freeTierBandwidthMbps?: number;
+  freeTierMonthlyQuotaGb?: number;
+  defaultPackageQuotaGb?: number;
+  usageWarningThresholdsCsv?: string;
+  fairUseDailyCapGb?: number;
+  throttleSpeedMbps?: number;
+  defaultRolloverEnabled?: boolean;
+  usageResetPeriod?: string;
+  extraDataEnabled?: boolean;
+  defaultWarningBudgetMb?: number;
+  defaultSpeedtestCapKb?: number;
+}
+
 export interface GlobalSettingsBundle {
   app: {
     apiBaseUrl: string;
@@ -426,21 +482,234 @@ export interface GlobalSettingsBundle {
     handshakeTimeoutMs: number;
     healthCheckTimeoutMs: number;
     maxRetries: number;
+    allowAltUdp443?: boolean;
+    endpointSelectionPolicy?: string;
+    autoFailoverEnabled?: boolean;
+    connectionTimeoutMs?: number;
+    maxReconnectAttempts?: number;
+    networkChangeDetection?: boolean;
+    udpConnectivityCheck?: boolean;
   } | null;
   dns: {
     primaryDns: string;
     secondaryDns: string;
     dohEnabled: boolean;
+    dohEndpoint?: string;
+    ipv6DnsEnabled?: boolean;
   } | null;
-  dataPolicies: {
-    noBrowsingLogs?: boolean;
-    diagnosticRetentionDays?: number;
-    revokedPeerRetentionDays?: number;
-    freeTierBandwidthMbps?: number;
-    freeTierMonthlyQuotaGb?: number;
-    defaultWarningBudgetMb?: number;
-    defaultSpeedtestCapKb?: number;
+  dataPolicies: DataPoliciesConfig | null;
+}
+
+export interface SiteNavLink {
+  label: string;
+  target: string;
+  location: 'header' | 'footer' | 'both';
+}
+
+export interface SiteFeatureItem {
+  title: string;
+  description: string;
+  category: string;
+}
+
+export interface SiteFaqItem {
+  question: string;
+  answer: string;
+  category: string;
+}
+
+export interface SiteHowItWorksStep {
+  stepNumber: number;
+  title: string;
+  description: string;
+}
+
+export interface PageSeoConfig {
+  title: string;
+  description: string;
+  canonicalPath: string;
+  ogImage?: string;
+}
+
+export interface SiteConfig {
+  id: string;
+  siteName: string;
+  tagline: string;
+  logoUrl: string;
+  announcementEnabled: boolean;
+  announcementText: string;
+  announcementLink: string;
+  heroHeadline: string;
+  heroSubheadline: string;
+  heroPrimaryCta: string;
+  heroSecondaryCta: string;
+  heroTertiaryCta: string;
+  heroImageUrl: string;
+  heroVideoUrl: string;
+  package500Title: string;
+  package500Subtitle: string;
+  package500Description: string;
+  package500FairUseSummary: string;
+  package500CarrierDisclaimer: string;
+  aboutTitle: string;
+  aboutBody: string;
+  featuresJson: SiteFeatureItem[];
+  howItWorksJson: SiteHowItWorksStep[];
+  securityHighlightsJson: SiteFeatureItem[];
+  faqsJson: SiteFaqItem[];
+  navigationItemsJson: SiteNavLink[];
+  contactEmail: string;
+  supportHours: string;
+  contactLocation: string;
+  socialLinksJson: Array<{ label: string; url: string }>;
+  footerSummary: string;
+  androidAppVersion: string;
+  androidApkDownloadUrl: string;
+  androidPlayStoreUrl: string;
+  androidUpdateNotes: string;
+  androidMinSdk: number;
+  androidPrivacyDisclosures: string;
+  androidDataSafetyJson: string[];
+  privacyPolicyBody: string;
+  termsBody: string;
+  refundPolicyBody: string;
+  subscriptionPolicyBody: string;
+  acceptableUsePolicyBody: string;
+  cookiePolicyBody: string;
+  cookieConsentEnabled: boolean;
+  cookieBannerText: string;
+  adsenseDisclosureText: string;
+  dataRetentionDays: number;
+  seoDefaultTitle: string;
+  seoDefaultDescription: string;
+  seoCanonicalBaseUrl: string;
+  seoOgImageUrl: string;
+  robotsTxtContent: string;
+  sitemapEnabled: boolean;
+  structuredDataOrgName: string;
+  pageSeoJson: Record<string, PageSeoConfig>;
+  updatedAt: string;
+}
+
+export interface BlogArticle {
+  id: string;
+  slug: string;
+  title: string;
+  excerpt: string;
+  contentMarkdown: string;
+  category: string;
+  authorName: string;
+  coverImageUrl: string;
+  imageAltText: string;
+  metaTitle: string;
+  metaDescription: string;
+  canonicalPath: string;
+  internalLinksJson: Array<{ label: string; slug: string }>;
+  readingMinutes: number;
+  published: boolean;
+  featured: boolean;
+  publishedAt: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface ContactMessage {
+  id: string;
+  name: string;
+  email: string;
+  carrier: string;
+  subject: string;
+  message: string;
+  status: 'new' | 'in_progress' | 'resolved' | 'archived';
+  adminNotes: string | null;
+  createdAt: string;
+}
+
+export interface DataAddonPackage {
+  id: string;
+  code: string;
+  name: string;
+  description: string;
+  extraDataGb: number;
+  priceXaf: number;
+  validityDays: number;
+  active: boolean;
+  displayOrder: number;
+}
+
+export interface AdminUserUsageRow {
+  userId: string;
+  email: string;
+  displayName: string;
+  accountStatus: string;
+  entitlement: VpnEntitlementRow;
+  summary: EntitlementUsageSummary;
+}
+
+export interface AdminUsageOverviewResponse {
+  userUsages: AdminUserUsageRow[];
+  dataPolicy: DataPoliciesConfig | null;
+  addons: DataAddonPackage[];
+  totalMeteredBytes: number;
+}
+
+export interface PublicSitePayload {
+  siteConfig: SiteConfig | null;
+  plans: SubscriptionPlan[];
+  tiers: SubscriptionTier[];
+  addons: DataAddonPackage[];
+  fxRates: FxRateRow[];
+  dataPolicy: DataPoliciesConfig | null;
+  trialPolicy: {
+    trialsEnabled: boolean;
+    trialDurationDays: number;
+    trialDataQuotaGb: number;
+    trialMaxDevices: number;
+  };
+  vpnDefaults: {
+    defaultMtu: number;
+    keepaliveSeconds: number;
+    allowAltUdp443: boolean;
+    endpointSelectionPolicy: string;
+    autoFailoverEnabled: boolean;
   } | null;
+  onlineServers: Array<{
+    id: string;
+    name: string;
+    tier: ServerTier;
+    endpointHost: string;
+    udpPort: number;
+    bandwidthPolicyMbps: number;
+    status: ServerStatus;
+    country: string;
+    countryCode: string;
+    city: string;
+  }>;
+  plannedLocations: VpnLocation[];
+  carriers: Array<{
+    id: string;
+    carrierName: string;
+    mcc: string;
+    mnc: string;
+    recommendedMtu: number;
+    recommendedKeepaliveSec: number;
+  }>;
+  articles: Array<
+    Pick<
+      BlogArticle,
+      | 'id'
+      | 'slug'
+      | 'title'
+      | 'excerpt'
+      | 'category'
+      | 'authorName'
+      | 'coverImageUrl'
+      | 'imageAltText'
+      | 'readingMinutes'
+      | 'featured'
+      | 'publishedAt'
+    >
+  >;
 }
 
 export interface AdminOverviewBundle {
@@ -462,6 +731,10 @@ export interface AdminOverviewBundle {
   subscriptions?: ActiveSubscriptionRow[];
   trials: TrialRow[];
   entitlements?: VpnEntitlementRow[];
+  siteConfig?: SiteConfig | null;
+  articles?: BlogArticle[];
+  contactMessages?: ContactMessage[];
+  addons?: DataAddonPackage[];
   totalTransferredBytes: number;
   settings: GlobalSettingsBundle;
 }
@@ -484,6 +757,8 @@ export interface UserBillingMeResponse {
   unreadNotifications: number;
   devices: Array<{ id: string; deviceModel: string; deviceFingerprint: string; appVersion: string }>;
   peers: VpnPeer[];
+  usageSummary?: EntitlementUsageSummary;
+  addons?: DataAddonPackage[];
 }
 
 export interface HealthResponse {
@@ -541,3 +816,46 @@ export interface AuthSessionUser {
   email: string;
   role: string;
 }
+
+export type SecretConfigKey =
+  | 'DATABASE_URL'
+  | 'DATABASE_URL_UNPOOLED'
+  | 'JWT_ACCESS_SECRET'
+  | 'JWT_REFRESH_SECRET'
+  | 'PASSWORD_RESET_SECRET'
+  | 'WG_AGENT_SHARED_SECRET';
+
+export type RotatableSecretKey =
+  | 'JWT_ACCESS_SECRET'
+  | 'JWT_REFRESH_SECRET'
+  | 'PASSWORD_RESET_SECRET'
+  | 'WG_AGENT_SHARED_SECRET';
+
+export interface SecretStatusMetadata {
+  configuredInEnv: boolean;
+  configuredInDb: boolean;
+  effectiveSource: 'db' | 'env' | 'unset';
+  maskedPreview: string;
+}
+
+export interface RuntimePlatformConfigView {
+  appUrl: string;
+  apiDomain: string;
+  secondaryAppUrl: string;
+  secondaryApiDomain: string;
+  supportedDomains: string[];
+  androidPackageName: string;
+  androidSha256CertFingerprint: string;
+  assetLinksPreviewUrl: string;
+  updatedAt: string | null;
+  secrets: Record<SecretConfigKey, SecretStatusMetadata>;
+}
+
+export interface NeonDbConnectionTestResult {
+  ok: boolean;
+  latencyMs: number;
+  host?: string;
+  database?: string;
+  error?: string;
+}
+

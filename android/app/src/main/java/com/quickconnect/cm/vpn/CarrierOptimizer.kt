@@ -11,10 +11,16 @@ import android.os.Build
 import android.telephony.SubscriptionManager
 import android.telephony.TelephonyManager
 import androidx.core.content.ContextCompat
+import com.quickconnect.cm.core.network.VpnSettingsDto
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -53,18 +59,32 @@ class CarrierOptimizer @Inject constructor(
     private val _networkProfile = MutableStateFlow(NetworkProfile())
     val networkProfile: StateFlow<NetworkProfile> = _networkProfile.asStateFlow()
 
+    @Volatile
+    private var remoteSettings: VpnSettingsDto = VpnSettingsDto()
+
     private var callback: ConnectivityManager.NetworkCallback? = null
+
+    fun applyRemoteSettings(settings: VpnSettingsDto?) {
+        if (settings != null) {
+            remoteSettings = settings
+            _networkProfile.value = detectCurrentProfile()
+        }
+    }
+
+    fun currentSettings(): VpnSettingsDto = remoteSettings
 
     fun detectCurrentProfile(network: Network? = connectivityManager.activeNetwork): NetworkProfile {
         val caps = network?.let { connectivityManager.getNetworkCapabilities(it) }
         val validated = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+        val configuredMtu = remoteSettings.defaultMtu.coerceIn(1180, 1420)
+        val configuredKeepalive = remoteSettings.keepaliveSeconds.coerceIn(15, 120)
 
         if (caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true) {
             return NetworkProfile(
                 transportType = "Wi-Fi",
                 carrierName = "Wi-Fi Network",
-                recommendedMtu = 1380,
-                recommendedKeepaliveSec = 0,
+                recommendedMtu = configuredMtu.coerceAtLeast(1360).coerceAtMost(1420),
+                recommendedKeepaliveSec = configuredKeepalive,
                 isValidatedInternet = validated
             )
         }
@@ -79,15 +99,15 @@ class CarrierOptimizer @Inject constructor(
         return NetworkProfile(
             transportType = transportLabel,
             carrierName = activeDataCarrier.displayName,
-            recommendedMtu = 1280,
-            recommendedKeepaliveSec = 25,
+            recommendedMtu = configuredMtu,
+            recommendedKeepaliveSec = configuredKeepalive,
             isValidatedInternet = validated
         )
     }
 
     /**
      * Resolves the carrier of the active cellular data subscription rather than assuming
-     * SIM slot 1, supporting dual-SIM phones commonly used across Cameroon.
+     * SIM slot 1, supporting dual-SIM phones commonly used across Cameroon (MTN 624/01, Orange 624/02).
      */
     private fun resolveActiveDataCarrier(): CameroonCarrier {
         val tm = context.getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager
@@ -106,6 +126,24 @@ class CarrierOptimizer @Inject constructor(
         return CameroonCarrier.fromMccMnc(operatorCode)
     }
 
+    /**
+     * Performs a lightweight DNS + UDP socket pre-flight test against the target server host/port
+     * before activating the WireGuard GoBackend tunnel so blocked UDP ports fail fast with diagnostics.
+     */
+    suspend fun checkUdpSocketReachability(host: String, port: Int, timeoutMs: Int): Boolean =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val addr = InetAddress.getByName(host)
+                DatagramSocket().use { socket ->
+                    socket.soTimeout = timeoutMs.coerceIn(1000, 10000)
+                    val probe = byteArrayOf(0x04, 0x00, 0x00, 0x00)
+                    socket.connect(addr, port)
+                    socket.send(DatagramPacket(probe, probe.size))
+                }
+                true
+            }.getOrDefault(false)
+        }
+
     fun startMonitoring(onNetworkHandover: (NetworkProfile) -> Unit) {
         stopMonitoring()
         val req = NetworkRequest.Builder()
@@ -116,7 +154,9 @@ class CarrierOptimizer @Inject constructor(
             override fun onAvailable(network: Network) {
                 val profile = detectCurrentProfile(network)
                 _networkProfile.value = profile
-                onNetworkHandover(profile)
+                if (remoteSettings.networkChangeDetection) {
+                    onNetworkHandover(profile)
+                }
             }
 
             override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
@@ -128,6 +168,8 @@ class CarrierOptimizer @Inject constructor(
                 _networkProfile.value = NetworkProfile(
                     transportType = "Offline",
                     carrierName = "Network Lost",
+                    recommendedMtu = remoteSettings.defaultMtu,
+                    recommendedKeepaliveSec = remoteSettings.keepaliveSeconds,
                     isValidatedInternet = false
                 )
             }

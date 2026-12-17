@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { getEffectiveRuntimeSnapshotSafe } from '../services/runtimeConfigService.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -37,7 +38,9 @@ export async function syncPeerWithVpsAgent(params: {
   clientPublicKey: string;
   assignedIp?: string;
 }): Promise<{ synced: boolean; detail: string }> {
-  const sharedSecret = process.env.WG_AGENT_SHARED_SECRET?.trim();
+  const runtimeSnapshot = await getEffectiveRuntimeSnapshotSafe();
+  const sharedSecret =
+    runtimeSnapshot.wgAgentSharedSecret || process.env.WG_AGENT_SHARED_SECRET?.trim() || '';
   if (!params.managementUrl || !sharedSecret) {
     return {
       synced: false,
@@ -90,7 +93,9 @@ export async function fetchVpsWgStatus(managementUrl: string | null): Promise<{
   peers: LiveVpsPeerStatus[];
   detail: string;
 }> {
-  const sharedSecret = process.env.WG_AGENT_SHARED_SECRET?.trim();
+  const runtimeSnapshot = await getEffectiveRuntimeSnapshotSafe();
+  const sharedSecret =
+    runtimeSnapshot.wgAgentSharedSecret || process.env.WG_AGENT_SHARED_SECRET?.trim() || '';
   if (!managementUrl || !sharedSecret) {
     return {
       reachable: false,

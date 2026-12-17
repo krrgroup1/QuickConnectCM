@@ -3,10 +3,13 @@ package com.quickconnect.cm.vpn
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.ContextCompat
+import com.quickconnect.cm.core.network.DnsSettingsDto
 import com.quickconnect.cm.core.network.PeerAllocationRequest
 import com.quickconnect.cm.core.network.PeerAllocationResponse
 import com.quickconnect.cm.core.network.QuickConnectApiService
 import com.quickconnect.cm.core.network.ServerItemDto
+import com.quickconnect.cm.core.network.UsageReportRequest
+import com.quickconnect.cm.core.network.UsageSummaryDto
 import com.quickconnect.cm.core.security.KeystoreCryptoManager
 import com.quickconnect.cm.services.LowDataMonitor
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -14,6 +17,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withTimeout
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -30,62 +34,131 @@ class TunnelController @Inject constructor(
     private val _activeAllocation = MutableStateFlow<PeerAllocationResponse?>(null)
     val activeAllocation: StateFlow<PeerAllocationResponse?> = _activeAllocation.asStateFlow()
 
+    private val _usageSummary = MutableStateFlow<UsageSummaryDto?>(null)
+    val usageSummary: StateFlow<UsageSummaryDto?> = _usageSummary.asStateFlow()
+
+    @Volatile
+    private var lastSyncedBytesTotal: Long = -1L
+
+    @Volatile
+    private var activeBearerToken: String? = null
+
+    @Volatile
+    private var remoteDnsSettings: DnsSettingsDto? = null
+
+    suspend fun refreshRemoteVpnPolicies() {
+        runCatching { apiService.getAppConfig() }.onSuccess { cfg ->
+            carrierOptimizer.applyRemoteSettings(cfg.vpnSettings)
+            remoteDnsSettings = cfg.dnsSettings
+        }
+    }
+
     suspend fun connectToServer(
         bearerToken: String,
         server: ServerItemDto,
+        fallbackServers: List<ServerItemDto> = emptyList(),
         dnsPreset: DnsProviderPreset = DnsProviderPreset.HYBRID
     ): PeerAllocationResponse {
-        val deviceFingerprint = cryptoManager.getOrCreateDeviceFingerprint()
-        val clientPubKey = wireGuardManager.getPublicKeyBase64()
+        activeBearerToken = bearerToken
+        refreshRemoteVpnPolicies()
+        val cfg = carrierOptimizer.currentSettings()
 
-        val allocation = apiService.allocatePeer(
-            bearer = "Bearer $bearerToken",
-            request = PeerAllocationRequest(
-                serverId = server.id,
-                deviceFingerprint = deviceFingerprint,
-                clientPublicKey = clientPubKey
-            )
-        )
-        _activeAllocation.value = allocation
+        val candidates = buildList {
+            add(server)
+            if (cfg.autoFailoverEnabled) {
+                fallbackServers.filter { it.id != server.id && it.status == "online" }.forEach { add(it) }
+            }
+        }
 
-        val profile = carrierOptimizer.detectCurrentProfile()
-        val dnsServers = dnsManager.getSelectedDnsServers(dnsPreset)
+        var lastError: Throwable? = null
+        for (candidate in candidates) {
+            try {
+                if (cfg.udpConnectivityCheck) {
+                    val udpOk = carrierOptimizer.checkUdpSocketReachability(
+                        host = candidate.endpointHost,
+                        port = candidate.udpPort,
+                        timeoutMs = cfg.healthCheckTimeoutMs
+                    )
+                    if (!udpOk && candidates.size > 1) {
+                        continue
+                    }
+                }
 
-        ContextCompat.startForegroundService(
-            context,
-            Intent(context, QuickConnectVpnService::class.java)
-        )
+                val deviceFingerprint = cryptoManager.getOrCreateDeviceFingerprint()
+                val clientPubKey = wireGuardManager.getPublicKeyBase64()
 
-        wireGuardManager.connect(
-            serverName = allocation.server.name,
-            assignedIpCidr = "${allocation.assignedIp}/32",
-            dnsServers = dnsServers,
-            mtu = profile.recommendedMtu,
-            serverPublicKey = allocation.server.publicKey,
-            endpointHost = allocation.server.endpointHost,
-            endpointPort = allocation.server.udpPort,
-            keepaliveSeconds = profile.recommendedKeepaliveSec.coerceAtLeast(25)
-        )
+                val allocation = withTimeout(cfg.connectionTimeoutMs.toLong().coerceAtLeast(5000L)) {
+                    apiService.allocatePeer(
+                        bearer = "Bearer $bearerToken",
+                        request = PeerAllocationRequest(
+                            serverId = candidate.id,
+                            deviceFingerprint = deviceFingerprint,
+                            clientPublicKey = clientPubKey
+                        )
+                    )
+                }
+                _activeAllocation.value = allocation
+                lastSyncedBytesTotal = -1L
 
-        runCatching { apiService.checkPublicIp().observedIp }
-            .onSuccess { ip -> wireGuardManager.updatePublicExitIp(ip) }
+                val profile = carrierOptimizer.detectCurrentProfile()
+                val configuredDns = remoteDnsSettings?.let {
+                    listOf(it.primaryDns, it.secondaryDns).filter { ip -> ip.isNotBlank() }
+                }?.takeIf { it.isNotEmpty() } ?: dnsManager.getSelectedDnsServers(dnsPreset)
 
-        return allocation
+                ContextCompat.startForegroundService(
+                    context,
+                    Intent(context, QuickConnectVpnService::class.java)
+                )
+
+                wireGuardManager.connect(
+                    serverName = allocation.server.name,
+                    assignedIpCidr = "${allocation.assignedIp}/32",
+                    dnsServers = configuredDns,
+                    mtu = profile.recommendedMtu,
+                    serverPublicKey = allocation.server.publicKey,
+                    endpointHost = allocation.server.endpointHost,
+                    endpointPort = allocation.server.udpPort,
+                    keepaliveSeconds = profile.recommendedKeepaliveSec.coerceAtLeast(25)
+                )
+
+                runCatching { apiService.checkPublicIp().observedIp }
+                    .onSuccess { ip -> wireGuardManager.updatePublicExitIp(ip) }
+
+                syncUsageCheckpoint()
+                return allocation
+            } catch (t: Throwable) {
+                lastError = t
+                if (!cfg.autoFailoverEnabled) break
+            }
+        }
+
+        val err = lastError ?: IllegalStateException("Unable to establish WireGuard connection")
+        wireGuardManager.markQuotaOrAuthFailure(err.message ?: "Connection failed")
+        throw err
     }
 
     suspend fun handleNetworkHandover(profile: NetworkProfile) {
+        val cfg = carrierOptimizer.currentSettings()
+        if (!cfg.networkChangeDetection) return
+
         val currentState = wireGuardManager.telemetry.value.state
         val allocation = _activeAllocation.value ?: return
         if (currentState != VpnConnectionState.CONNECTED && currentState != VpnConnectionState.RECONNECTING) {
             return
         }
+
+        val maxAttempts = cfg.maxReconnectAttempts.coerceIn(1, 10)
         var attempt = 0
-        while (attempt < 3) {
+        while (attempt < maxAttempts) {
             try {
+                val configuredDns = remoteDnsSettings?.let {
+                    listOf(it.primaryDns, it.secondaryDns).filter { ip -> ip.isNotBlank() }
+                }?.takeIf { it.isNotEmpty() } ?: dnsManager.getSelectedDnsServers(DnsProviderPreset.HYBRID)
+
                 wireGuardManager.connect(
                     serverName = allocation.server.name,
                     assignedIpCidr = "${allocation.assignedIp}/32",
-                    dnsServers = dnsManager.getSelectedDnsServers(DnsProviderPreset.HYBRID),
+                    dnsServers = configuredDns,
                     mtu = profile.recommendedMtu,
                     serverPublicKey = allocation.server.publicKey,
                     endpointHost = allocation.server.endpointHost,
@@ -100,9 +173,51 @@ class TunnelController @Inject constructor(
         }
     }
 
+    suspend fun syncUsageCheckpoint() {
+        val bearer = activeBearerToken ?: cryptoManager.getAccessToken() ?: return
+        val allocation = _activeAllocation.value
+        val stats = wireGuardManager.telemetry.value
+        val total = stats.bytesRx + stats.bytesTx
+        lowDataMonitor.updateTunnelBytes(stats.bytesRx, stats.bytesTx)
+
+        if (allocation != null && total > lastSyncedBytesTotal) {
+            lastSyncedBytesTotal = total
+            runCatching {
+                apiService.reportUsage(
+                    bearer = "Bearer $bearer",
+                    request = UsageReportRequest(
+                        peerId = allocation.peerId,
+                        rawRxBytes = stats.bytesRx,
+                        rawTxBytes = stats.bytesTx,
+                        idempotencyKey = "android-${allocation.peerId}-$total"
+                    )
+                )
+            }.onSuccess { resp ->
+                resp.summary?.let { summary ->
+                    _usageSummary.value = summary
+                    if (summary.quotaExceeded && summary.quotaEnforcementMode == "hard_cap" && !summary.unlimitedData) {
+                        wireGuardManager.markQuotaOrAuthFailure(
+                            "VPN data allowance reached (${String.format("%.2f", summary.usedGb)} / ${String.format("%.1f", summary.allowanceGb)} GB). Renew or add an Extra Data pack."
+                        )
+                        disconnectAndRevoke(bearer)
+                    }
+                }
+            }
+        } else {
+            runCatching { apiService.getUsageSummary("Bearer $bearer") }
+                .onSuccess { _usageSummary.value = it.summary }
+        }
+    }
+
+    fun updateCachedUsageSummary(summary: UsageSummaryDto?) {
+        _usageSummary.value = summary
+    }
+
     suspend fun disconnectAndRevoke(bearerToken: String?) {
+        val resolvedToken = bearerToken ?: activeBearerToken
         val allocation = _activeAllocation.value
         try {
+            syncUsageCheckpoint()
             wireGuardManager.disconnect()
             context.startService(
                 Intent(context, QuickConnectVpnService::class.java).apply {
@@ -110,14 +225,15 @@ class TunnelController @Inject constructor(
                 }
             )
         } finally {
-            if (allocation != null && !bearerToken.isNullOrBlank()) {
+            if (allocation != null && !resolvedToken.isNullOrBlank()) {
                 runCatching {
-                    apiService.revokePeer("Bearer $bearerToken", allocation.peerId)
+                    apiService.revokePeer("Bearer $resolvedToken", allocation.peerId)
                 }
             }
             val stats = wireGuardManager.telemetry.value
             lowDataMonitor.updateTunnelBytes(stats.bytesRx, stats.bytesTx)
             _activeAllocation.value = null
+            lastSyncedBytesTotal = -1L
         }
     }
 }

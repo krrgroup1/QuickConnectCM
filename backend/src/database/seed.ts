@@ -4,19 +4,33 @@ import {
   adminPermissions,
   adminRoles,
   appSettings,
+  blogArticles,
   carrierSettings,
+  dataAddonPackages,
   dataPolicies,
   dnsSettings,
   fxExchangeRates,
   notificationConfigs,
   paymentMethods,
   paymentProviders,
+  siteConfigs,
   subscriptionPlans,
   subscriptionTiers,
   vpnServerLocations,
   vpnServerRegions,
   vpnSettings,
 } from './schema/index.js';
+import {
+  DEFAULT_ANDROID_DATA_SAFETY,
+  DEFAULT_BLOG_ARTICLES,
+  DEFAULT_FAQS,
+  DEFAULT_FEATURES,
+  DEFAULT_HOW_IT_WORKS,
+  DEFAULT_NAVIGATION_ITEMS,
+  DEFAULT_PAGE_SEO,
+  DEFAULT_POLICIES,
+  DEFAULT_SECURITY_HIGHLIGHTS,
+} from './cmsSeedDefaults.js';
 
 export async function seedBaselineReferenceData(): Promise<void> {
   if (!isNeonConfigured()) {
@@ -221,6 +235,47 @@ export async function seedBaselineReferenceData(): Promise<void> {
       active: true,
     },
     {
+      id: 'plan_500gb_monthly',
+      code: 'monthly_500gb',
+      name: '500 GB Monthly Service Package',
+      description:
+        'Flagship 500 GB WireGuard server allowance with priority Cameroon carrier routing and 5 devices.',
+      billingPeriod: 'monthly',
+      tierId: 'tier_premium',
+      priceXaf: 5000,
+      currency: 'XAF',
+      durationDays: 30,
+      dataQuotaGb: 500,
+      dailyQuotaGb: 50,
+      rolloverEnabled: false,
+      throttleOnQuotaMbps: 2,
+      fairUseNote:
+        '500 GB QuickConnect CM server allowance per 30 days. Requires active carrier/Wi-Fi connectivity; alerts sent at 75%, 90%, and 100%.',
+      maxDevices: 5,
+      maxSimultaneousConnections: 5,
+      bandwidthLimitMbps: 500,
+      unlimitedBandwidth: false,
+      unlimitedData: false,
+      priorityRouting: true,
+      priorityLevel: 85,
+      allowedLocationIdsJson: [],
+      allowedProtocolsCsv: 'wireguard',
+      allowedServerTiersCsv: 'free,premium',
+      featuresJson: [
+        '500 GB metered VPN service allowance',
+        '5 devices & simultaneous connections',
+        'Priority MTN & Orange handover routing',
+        'Usage alerts at 75%, 90%, 100%',
+      ],
+      supportLevel: 'priority',
+      visibility: 'public',
+      trialEligible: true,
+      autoExpire: true,
+      archived: false,
+      displayOrder: 2,
+      active: true,
+    },
+    {
       id: 'plan_quarterly',
       code: 'quarterly',
       name: 'Premium Quarterly',
@@ -247,7 +302,7 @@ export async function seedBaselineReferenceData(): Promise<void> {
       trialEligible: true,
       autoExpire: true,
       archived: false,
-      displayOrder: 3,
+      displayOrder: 4,
       active: true,
     },
     {
@@ -277,11 +332,51 @@ export async function seedBaselineReferenceData(): Promise<void> {
       trialEligible: true,
       autoExpire: true,
       archived: false,
-      displayOrder: 4,
+      displayOrder: 5,
       active: true,
     },
   ];
   await db.insert(subscriptionPlans).values(plans).onConflictDoNothing();
+
+  // Extra Data Add-on Packages
+  await db
+    .insert(dataAddonPackages)
+    .values([
+      {
+        id: 'addon_25gb',
+        code: 'addon_25gb',
+        name: '+25 GB Top-Up Allowance',
+        description: 'Adds 25 GB to your active QuickConnect CM service quota.',
+        extraDataGb: 25,
+        priceXaf: 500,
+        validityDays: 30,
+        active: true,
+        displayOrder: 1,
+      },
+      {
+        id: 'addon_100gb',
+        code: 'addon_100gb',
+        name: '+100 GB Top-Up Allowance',
+        description: 'Adds 100 GB to your active QuickConnect CM service quota.',
+        extraDataGb: 100,
+        priceXaf: 1500,
+        validityDays: 30,
+        active: true,
+        displayOrder: 2,
+      },
+      {
+        id: 'addon_250gb',
+        code: 'addon_250gb',
+        name: '+250 GB Top-Up Allowance',
+        description: 'Adds 250 GB to your active QuickConnect CM service quota.',
+        extraDataGb: 250,
+        priceXaf: 3000,
+        validityDays: 30,
+        active: true,
+        displayOrder: 3,
+      },
+    ])
+    .onConflictDoNothing();
 
   // Backfill tierId on pre-existing seeded plans if null
   await db.execute(sql`
@@ -463,6 +558,39 @@ export async function seedBaselineReferenceData(): Promise<void> {
       { roleId: 'super_admin', permissionKey: 'approvals:write' },
       { roleId: 'ops_admin', permissionKey: 'servers:write' },
     ])
+    .onConflictDoNothing();
+
+  // 12. Dynamic Website CMS, Legal Policies & SEO Defaults
+  await db
+    .insert(siteConfigs)
+    .values({
+      id: 'default',
+      featuresJson: DEFAULT_FEATURES,
+      howItWorksJson: DEFAULT_HOW_IT_WORKS,
+      securityHighlightsJson: DEFAULT_SECURITY_HIGHLIGHTS,
+      faqsJson: DEFAULT_FAQS,
+      navigationItemsJson: DEFAULT_NAVIGATION_ITEMS,
+      androidDataSafetyJson: DEFAULT_ANDROID_DATA_SAFETY,
+      pageSeoJson: DEFAULT_PAGE_SEO,
+      privacyPolicyBody: DEFAULT_POLICIES.privacyPolicyBody,
+      termsBody: DEFAULT_POLICIES.termsBody,
+      refundPolicyBody: DEFAULT_POLICIES.refundPolicyBody,
+      subscriptionPolicyBody: DEFAULT_POLICIES.subscriptionPolicyBody,
+      acceptableUsePolicyBody: DEFAULT_POLICIES.acceptableUsePolicyBody,
+      cookiePolicyBody: DEFAULT_POLICIES.cookiePolicyBody,
+    })
+    .onConflictDoNothing();
+
+  // 13. Educational Blog & Knowledge Centre (10 original articles)
+  await db
+    .insert(blogArticles)
+    .values(
+      DEFAULT_BLOG_ARTICLES.map((art) => ({
+        ...art,
+        authorName: 'QuickConnect CM Engineering Team',
+        published: true,
+      })),
+    )
     .onConflictDoNothing();
 
   // Keep unused import guard clean

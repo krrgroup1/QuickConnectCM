@@ -1,9 +1,19 @@
-import express, { type Express } from 'express';
+import express, { type Express, type NextFunction, type Request, type Response } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import compression from 'compression';
 import helmet from 'helmet';
 import { createApiV1Router } from './routes/apiV1.js';
+import { getDb, isNeonConfigured } from './config/database.js';
+import { buildDynamicRobotsTxt, buildDynamicSitemapXml } from './routes/cmsAndUsageRoutes.js';
+import {
+  DEFAULT_PRIMARY_API_DOMAIN,
+  DEFAULT_PRIMARY_APP_URL,
+  DEFAULT_SECONDARY_API_DOMAIN,
+  DEFAULT_SECONDARY_APP_URL,
+  getEffectiveRuntimeSnapshotSafe,
+  parseAndroidFingerprints,
+} from './services/runtimeConfigService.js';
 
 export function resolveRepoRootDir(fallbackDir = process.cwd()): string {
   const candidates = [fallbackDir, process.cwd(), path.resolve(fallbackDir, '../..')];
@@ -43,16 +53,24 @@ export function createApiApp(repoRootDir = resolveRepoRootDir()): Express {
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);
-  const allowedOrigins = Array.from(
+  const staticAllowedOrigins = Array.from(
     new Set([
       'https://quickconnectcm.online',
       'https://www.quickconnectcm.online',
+      'https://quick-connect-cm-bmqv.vercel.app',
       ...envOrigins,
     ]),
   );
 
-  app.use((req, res, next) => {
+  app.use(async (req, res, next) => {
     const origin = req.headers.origin;
+    let allowedOrigins = staticAllowedOrigins;
+    try {
+      const snapshot = await getEffectiveRuntimeSnapshotSafe();
+      allowedOrigins = Array.from(new Set([...staticAllowedOrigins, ...snapshot.supportedOrigins]));
+    } catch {
+      allowedOrigins = staticAllowedOrigins;
+    }
     if (origin && allowedOrigins.includes(origin)) {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Vary', 'Origin');
@@ -72,7 +90,12 @@ export function createApiApp(repoRootDir = resolveRepoRootDir()): Express {
   app.use((req, _res, next) => {
     if (req.url.startsWith('/.netlify/functions/api')) {
       const stripped = req.url.slice('/.netlify/functions/api'.length) || '/';
-      if (stripped.startsWith('/.well-known/') || stripped.startsWith('/api')) {
+      if (
+        stripped.startsWith('/.well-known/') ||
+        stripped.startsWith('/api') ||
+        stripped === '/sitemap.xml' ||
+        stripped === '/robots.txt'
+      ) {
         req.url = stripped;
       } else {
         req.url = `/api${stripped.startsWith('/') ? '' : '/'}${stripped}`;
@@ -82,38 +105,128 @@ export function createApiApp(repoRootDir = resolveRepoRootDir()): Express {
   });
 
   // Google Play Store Trusted Web Activity (PWABuilder) Digital Asset Links
-  app.get('/.well-known/assetlinks.json', (_req, res) => {
-    const sha256 = process.env.ANDROID_SHA256_CERT_FINGERPRINT?.trim();
-    if (!sha256) {
-      res.status(404).json({
-        error:
-          'ANDROID_SHA256_CERT_FINGERPRINT is not configured yet. Add your Play App Signing SHA-256 certificate fingerprint in environment variables.',
-      });
-      return;
-    }
-    const fingerprints = sha256
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean);
-    res.json([
-      {
-        relation: ['delegate_permission/common.handle_all_urls'],
-        target: {
-          namespace: 'android_app',
-          package_name: process.env.ANDROID_PACKAGE_NAME?.trim() || 'com.quickconnect.cm',
-          sha256_cert_fingerprints: fingerprints,
+  app.get('/.well-known/assetlinks.json', async (_req, res) => {
+    try {
+      const snapshot = await getEffectiveRuntimeSnapshotSafe();
+      const sha256Raw =
+        snapshot.androidSha256CertFingerprint ||
+        process.env.ANDROID_SHA256_CERT_FINGERPRINT?.trim() ||
+        '';
+      if (!sha256Raw) {
+        res.status(404).json({
+          error:
+            'ANDROID_SHA256_CERT_FINGERPRINT is not configured yet. Configure it in Super Admin -> Config & Diagnostics or Vercel/Netlify environment variables.',
+        });
+        return;
+      }
+      let fingerprints: string[] = [];
+      try {
+        fingerprints = parseAndroidFingerprints(sha256Raw);
+      } catch {
+        fingerprints = sha256Raw
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean);
+      }
+      res.json([
+        {
+          relation: ['delegate_permission/common.handle_all_urls'],
+          target: {
+            namespace: 'android_app',
+            package_name:
+              snapshot.androidPackageName ||
+              process.env.ANDROID_PACKAGE_NAME?.trim() ||
+              'com.quickconnect.cm',
+            sha256_cert_fingerprints: fingerprints,
+          },
         },
-      },
-    ]);
+      ]);
+    } catch {
+      res.status(404).json({ error: 'Digital Asset Links unavailable before setup.' });
+    }
   });
 
-  app.get('/api', (_req, res) => {
+  app.get('/sitemap.xml', async (_req, res) => {
+    try {
+      res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+      if (!isNeonConfigured()) {
+        const snapshot = await getEffectiveRuntimeSnapshotSafe();
+        const base = snapshot.appUrl || DEFAULT_PRIMARY_APP_URL;
+        res.send(
+          `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${base}/</loc></url></urlset>\n`,
+        );
+        return;
+      }
+      const xml = await buildDynamicSitemapXml(getDb());
+      res.send(xml);
+    } catch {
+      res
+        .status(200)
+        .type('application/xml')
+        .send(
+          '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://quickconnectcm.online/</loc></url></urlset>\n',
+        );
+    }
+  });
+
+  app.get('/robots.txt', async (_req, res) => {
+    try {
+      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      if (!isNeonConfigured()) {
+        const snapshot = await getEffectiveRuntimeSnapshotSafe();
+        const base = snapshot.appUrl || DEFAULT_PRIMARY_APP_URL;
+        res.send(`User-agent: *\nAllow: /\nSitemap: ${base}/sitemap.xml\n`);
+        return;
+      }
+      const txt = await buildDynamicRobotsTxt(getDb());
+      res.send(txt);
+    } catch {
+      res.type('text/plain').send('User-agent: *\nAllow: /\n');
+    }
+  });
+
+  app.get('/api', async (req, res) => {
+    const snapshot = await getEffectiveRuntimeSnapshotSafe();
+    const forwardedHost = String(req.headers['x-forwarded-host'] || req.headers.host || '')
+      .split(',')[0]
+      .trim()
+      .toLowerCase();
+    let secondaryHost = '';
+    try {
+      secondaryHost = new URL(snapshot.secondaryAppUrl).host.toLowerCase();
+    } catch {
+      secondaryHost = '';
+    }
+    const useSecondary = Boolean(forwardedHost && secondaryHost && forwardedHost === secondaryHost);
+    const activeFrontend = useSecondary ? snapshot.secondaryAppUrl : snapshot.appUrl;
+    const activeApiBase = useSecondary ? snapshot.secondaryApiDomain : snapshot.apiDomain;
+
     res.json({
       service: 'quickconnect-cm-neon-api',
-      frontend: 'https://quickconnectcm.online',
-      apiBase: 'https://quickconnectcm.online/api',
-      health: 'https://quickconnectcm.online/api/health',
-      versionedApi: 'https://quickconnectcm.online/api/v1',
+      frontend: activeFrontend,
+      apiBase: activeApiBase,
+      health: `${activeApiBase}/health`,
+      versionedApi: `${activeApiBase}/v1`,
+      appUrl: snapshot.appUrl,
+      apiDomain: snapshot.apiDomain,
+      secondaryAppUrl: snapshot.secondaryAppUrl,
+      secondaryApiDomain: snapshot.secondaryApiDomain,
+      supportedDomains: Array.from(
+        new Set([
+          snapshot.appUrl,
+          snapshot.secondaryAppUrl,
+          DEFAULT_PRIMARY_APP_URL,
+          DEFAULT_SECONDARY_APP_URL,
+        ]),
+      ),
+      supportedApiDomains: Array.from(
+        new Set([
+          snapshot.apiDomain,
+          snapshot.secondaryApiDomain,
+          DEFAULT_PRIMARY_API_DOMAIN,
+          DEFAULT_SECONDARY_API_DOMAIN,
+        ]),
+      ),
     });
   });
 
@@ -122,5 +235,15 @@ export function createApiApp(repoRootDir = resolveRepoRootDir()): Express {
   app.use('/api', apiV1);
   app.use('/v1', apiV1);
 
+  // Final defensive error middleware for serverless environments
+  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    console.error('Unhandled API error:', err);
+    if (res.headersSent) return;
+    res.status(500).json({
+      error: err instanceof Error ? err.message : 'Internal server error',
+    });
+  });
+
   return app;
 }
+

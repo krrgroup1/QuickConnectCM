@@ -15,6 +15,20 @@
       "when": 1797435303815,
       "tag": "0001_complex_selene",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797512205810,
+      "tag": "0002_jazzy_lethal_legion",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797514351460,
+      "tag": "0003_tidy_earthquake",
+      "breakpoints": true
     }
   ]
 }

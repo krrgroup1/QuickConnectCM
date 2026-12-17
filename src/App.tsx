@@ -4,6 +4,7 @@ import {
   Code2,
   CreditCard,
   Database,
+  Globe,
   KeyRound,
   LogOut,
   RefreshCw,
@@ -18,7 +19,9 @@ import { PeersPanel } from './components/PeersPanel';
 import { UsersAndBillingPanel } from './components/UsersAndBillingPanel';
 import { ConfigAndDiagnosticsPanel } from './components/ConfigAndDiagnosticsPanel';
 import { RepoExplorerPanel } from './components/RepoExplorerPanel';
+import { WebsiteAndSeoAdminPanel } from './components/WebsiteAndSeoAdminPanel';
 import { SubscriberPortal } from './components/SubscriberPortal';
+import { PublicWebsite } from './components/public/PublicWebsite';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import {
@@ -40,7 +43,7 @@ import type {
   LiveTelemetryEvent,
 } from './types/vpn';
 
-type NavTab = 'overview' | 'servers' | 'peers' | 'billing' | 'config' | 'source';
+type NavTab = 'overview' | 'servers' | 'peers' | 'billing' | 'cms' | 'config' | 'source';
 
 const NAV_ITEMS: Array<{
   id: NavTab;
@@ -51,6 +54,7 @@ const NAV_ITEMS: Array<{
   { id: 'servers', label: 'Server Fleet', icon: Server },
   { id: 'peers', label: 'WireGuard Peers', icon: KeyRound },
   { id: 'billing', label: 'Users & Billing', icon: CreditCard },
+  { id: 'cms', label: 'Website & SEO', icon: Globe },
   { id: 'config', label: 'Config & Diagnostics', icon: Settings },
   { id: 'source', label: 'Android & VPS Code', icon: Code2 },
 ];
@@ -61,7 +65,13 @@ function ConsoleApp() {
   const [bootLoading, setBootLoading] = useState(true);
   const [currentUser, setCurrentUser] = useState<AuthSessionUser | null>(null);
 
-  const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
+  const [showAuthScreen, setShowAuthScreen] = useState<boolean>(() => {
+    const p = window.location.pathname.replace(/\/+$/, '');
+    return p === '/login' || p === '/register' || p === '/admin';
+  });
+  const [authMode, setAuthMode] = useState<'signin' | 'signup'>(() =>
+    window.location.pathname.replace(/\/+$/, '') === '/register' ? 'signup' : 'signin',
+  );
   const [displayName, setDisplayName] = useState('');
   const [carrierHint, setCarrierHint] = useState('MTN Cameroon');
   const [email, setEmail] = useState('');
@@ -252,15 +262,38 @@ function ConsoleApp() {
     );
   }
 
-  // State 3: First-Run Super Admin Bootstrap OR Sign-In / Subscriber Sign-Up
+  // State 3: Public Website default OR Auth Sign-In / Sign-Up / First-Run Super Admin Bootstrap
   if (!currentUser) {
     const isFirstRunClaim = !bootStatus.adminExists;
+    if (!showAuthScreen) {
+      return (
+        <PublicWebsite
+          adminExists={bootStatus.adminExists}
+          onOpenAuth={(mode) => {
+            setAuthMode(mode);
+            setAuthError(null);
+            setShowAuthScreen(true);
+          }}
+        />
+      );
+    }
+
     return (
       <div className="min-h-screen bg-[#0B0D10] text-zinc-100 flex items-center justify-center p-6">
         <form
           onSubmit={handleAuthSubmit}
           className="max-w-md w-full bg-[#12161C] border border-zinc-800 rounded-xl p-8 space-y-5"
         >
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <button
+              type="button"
+              onClick={() => setShowAuthScreen(false)}
+              className="text-zinc-400 hover:text-[#F97316]"
+            >
+              ← Back to QuickConnect CM Website
+            </button>
+            <PWAInstallButton />
+          </div>
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-lg bg-[#F97316]/15 border border-[#F97316]/40 flex items-center justify-center">
@@ -539,12 +572,23 @@ function ConsoleApp() {
                   providers={overview.providers}
                   activeSubscriptions={overview.activeSubscriptions}
                   trials={overview.trials}
+                  settings={overview.settings}
+                  onRefresh={refreshAll}
+                />
+              )}
+
+              {activeTab === 'cms' && overview && (
+                <WebsiteAndSeoAdminPanel
+                  siteConfig={overview.siteConfig ?? null}
+                  articles={overview.articles || []}
+                  contactMessages={overview.contactMessages || []}
                   onRefresh={refreshAll}
                 />
               )}
 
               {activeTab === 'config' && overview && (
                 <ConfigAndDiagnosticsPanel
+                  currentUserRole={currentUser.role}
                   settings={overview.settings}
                   tickets={overview.tickets}
                   auditLogs={overview.auditLogs}

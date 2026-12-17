@@ -6,6 +6,7 @@ import { getDb } from '../config/database.js';
 import {
   adminAuditLogs,
   appSettings,
+  dataAddonPackages,
   fxExchangeRates,
   notificationConfigs,
   paymentMethods,
@@ -50,6 +51,7 @@ import {
   sweepExpiredEntitlements,
   writeSubscriptionAudit,
 } from '../services/subscriptionService.js';
+import { computeUsageSummary } from '../services/usageService.js';
 
 const tierPayloadSchema = z.object({
   id: z.string().regex(/^[a-zA-Z0-9_-]{2,64}$/).optional(),
@@ -87,6 +89,14 @@ const planPayloadSchema = z.object({
   currency: z.string().min(3).max(6).default('XAF'),
   durationDays: z.number().int().min(0).max(3650),
   dataQuotaGb: z.number().int().min(0).max(1000000),
+  uploadQuotaGb: z.number().int().min(0).max(1000000).default(0),
+  downloadQuotaGb: z.number().int().min(0).max(1000000).default(0),
+  dailyQuotaGb: z.number().int().min(0).max(100000).default(0),
+  weeklyQuotaGb: z.number().int().min(0).max(100000).default(0),
+  rolloverEnabled: z.boolean().default(false),
+  throttleOnQuotaMbps: z.number().int().min(0).max(10000).default(0),
+  fairUseNote: z.string().max(400).default(''),
+  isAddon: z.boolean().default(false),
   maxDevices: z.number().int().min(1).max(500),
   maxSimultaneousConnections: z.number().int().min(1).max(500).default(2),
   bandwidthLimitMbps: z.number().int().min(0).max(100000),
@@ -277,6 +287,7 @@ export function attachBillingRoutes(router: express.Router): void {
       tiers,
       methods,
       settingsRows,
+      addons,
     ] = await Promise.all([
       db
         .select()
@@ -310,6 +321,7 @@ export function attachBillingRoutes(router: express.Router): void {
       db.select().from(subscriptionTiers),
       db.select().from(paymentMethods),
       db.select().from(appSettings).where(eq(appSettings.id, 'default')).limit(1),
+      db.select().from(dataAddonPackages).where(eq(dataAddonPackages.active, true)).orderBy(dataAddonPackages.displayOrder),
     ]);
 
     const submissionIds = submissions.map((s) => s.id);
@@ -380,6 +392,8 @@ export function attachBillingRoutes(router: express.Router): void {
       unreadNotifications: notifications.filter((n) => !n.readAt).length,
       devices: devices.filter((d) => !d.revokedAt),
       peers,
+      usageSummary: computeUsageSummary(entitlement),
+      addons,
     });
   });
 

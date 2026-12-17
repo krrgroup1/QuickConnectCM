@@ -16,15 +16,30 @@ import {
 } from '../database/schema/index.js';
 
 let devFallbackSecret: string | null = null;
+let runtimeJwtAccessSecret: string | null = null;
+
+export function setRuntimeJwtAccessSecret(secret: string | null): void {
+  runtimeJwtAccessSecret = secret?.trim() || null;
+}
 
 export function isJwtConfigured(): boolean {
-  return Boolean(process.env.JWT_ACCESS_SECRET?.trim());
+  return Boolean(runtimeJwtAccessSecret || process.env.JWT_ACCESS_SECRET?.trim());
+}
+
+function getJwtAccessCandidates(): string[] {
+  const candidates: string[] = [];
+  if (runtimeJwtAccessSecret) candidates.push(runtimeJwtAccessSecret);
+  const envConfigured = process.env.JWT_ACCESS_SECRET?.trim();
+  if (envConfigured && !candidates.includes(envConfigured)) {
+    candidates.push(envConfigured);
+  }
+  return candidates;
 }
 
 function getJwtAccessSecret(): string {
-  const configured = process.env.JWT_ACCESS_SECRET?.trim();
-  if (configured) {
-    return configured;
+  const candidates = getJwtAccessCandidates();
+  if (candidates.length > 0) {
+    return candidates[0];
   }
   const isServerless = Boolean(
     process.env.VERCEL ||
@@ -73,7 +88,19 @@ export function signAccessToken(claims: AuthTokenClaims): string {
 }
 
 export function verifyAccessToken(token: string): AuthTokenClaims {
-  return jwt.verify(token, getJwtAccessSecret()) as AuthTokenClaims;
+  const candidates = getJwtAccessCandidates();
+  if (candidates.length === 0) {
+    return jwt.verify(token, getJwtAccessSecret()) as AuthTokenClaims;
+  }
+  let lastError: unknown;
+  for (const secret of candidates) {
+    try {
+      return jwt.verify(token, secret) as AuthTokenClaims;
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  throw lastError;
 }
 
 export function requireNeon(res: Response): boolean {

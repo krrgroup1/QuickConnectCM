@@ -1,18 +1,29 @@
 import type {
   ActiveSubscriptionRow,
   AdminOverviewBundle,
+  AdminUsageOverviewResponse,
   AuthSessionUser,
   BillingCatalogResponse,
   BillingReportsBundle,
+  BlogArticle,
   BootstrapStatusResponse,
+  ContactMessage,
+  DataAddonPackage,
+  EntitlementUsageSummary,
   FxRateRow,
   GlobalSettingsBundle,
   HealthResponse,
   LiveTelemetryEvent,
   LiveVpsTelemetryResponse,
+  NeonDbConnectionTestResult,
   NotificationConfigRow,
   PaymentMethodRow,
   PaymentSubmissionRow,
+  PublicSitePayload,
+  RotatableSecretKey,
+  RuntimePlatformConfigView,
+  SecretConfigKey,
+  SiteConfig,
   SubscriptionAuditLogRow,
   SubscriptionPlan,
   SubscriptionTier,
@@ -696,3 +707,227 @@ export function subscribeToAdminStream(
     controller?.abort();
   };
 }
+
+// --- Public Website, Blog, SEO & Contact ---
+export async function fetchPublicSite(): Promise<PublicSitePayload> {
+  const resp = await fetch('/api/v1/public/site');
+  if (!resp.ok) {
+    throw new Error(await parseErrorMessage(resp));
+  }
+  return (await resp.json()) as PublicSitePayload;
+}
+
+export async function fetchPublicArticles(category?: string): Promise<{ articles: BlogArticle[] }> {
+  const q = category ? `?category=${encodeURIComponent(category)}` : '';
+  const resp = await fetch(`/api/v1/public/articles${q}`);
+  if (!resp.ok) {
+    throw new Error(await parseErrorMessage(resp));
+  }
+  return (await resp.json()) as { articles: BlogArticle[] };
+}
+
+export async function fetchPublicArticleBySlug(slug: string): Promise<{ article: BlogArticle }> {
+  const resp = await fetch(`/api/v1/public/articles/${encodeURIComponent(slug)}`);
+  if (!resp.ok) {
+    throw new Error(await parseErrorMessage(resp));
+  }
+  return (await resp.json()) as { article: BlogArticle };
+}
+
+export async function submitContactInquiry(payload: {
+  name: string;
+  email: string;
+  carrier?: string;
+  subject: string;
+  message: string;
+}): Promise<{ ok: boolean; id: string; message: string }> {
+  const resp = await fetch('/api/v1/public/contact', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!resp.ok) {
+    throw new Error(await parseErrorMessage(resp));
+  }
+  return (await resp.json()) as { ok: boolean; id: string; message: string };
+}
+
+// --- Subscriber 500 GB Data Metering & Add-ons ---
+export function fetchMyUsageSummary(): Promise<{
+  summary: EntitlementUsageSummary;
+  addons: DataAddonPackage[];
+}> {
+  return requestJson('/api/v1/usage/summary');
+}
+
+export function requestAddonTopUp(
+  addonId: string,
+  payload: { transactionReference: string; notes?: string },
+): Promise<{ ok: boolean; message: string }> {
+  return requestJson(`/api/v1/billing/addons/${encodeURIComponent(addonId)}/request`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+// --- Super Admin CMS, Blog, Contact Messages, Usage & Add-ons ---
+export function fetchAdminCms(): Promise<{
+  siteConfig: SiteConfig | null;
+  articles: BlogArticle[];
+  contactMessages: ContactMessage[];
+  addons: DataAddonPackage[];
+}> {
+  return requestJson('/api/v1/admin/cms');
+}
+
+export function saveAdminCms(patch: Partial<SiteConfig>): Promise<{ ok: boolean; siteConfig: SiteConfig }> {
+  return requestJson('/api/v1/admin/cms', {
+    method: 'PUT',
+    body: JSON.stringify(patch),
+  });
+}
+
+export function createBlogArticle(
+  payload: Omit<BlogArticle, 'id' | 'publishedAt' | 'createdAt' | 'updatedAt'> & { id?: string },
+): Promise<{ article: BlogArticle }> {
+  return requestJson('/api/v1/admin/articles', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateBlogArticle(
+  id: string,
+  payload: Omit<BlogArticle, 'id' | 'publishedAt' | 'createdAt' | 'updatedAt'>,
+): Promise<{ article: BlogArticle }> {
+  return requestJson(`/api/v1/admin/articles/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteBlogArticle(id: string): Promise<{ ok: boolean }> {
+  return requestJson(`/api/v1/admin/articles/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+}
+
+export function updateContactMessageStatus(
+  id: string,
+  status: 'new' | 'in_progress' | 'resolved' | 'archived',
+  adminNotes?: string,
+): Promise<{ contactMessage: ContactMessage }> {
+  return requestJson(`/api/v1/admin/contact-messages/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ status, adminNotes }),
+  });
+}
+
+export function fetchAdminUsageOverview(): Promise<AdminUsageOverviewResponse> {
+  return requestJson('/api/v1/admin/usage/overview');
+}
+
+export function grantUserExtraDataApi(
+  userId: string,
+  extraGb: number,
+  reason: string,
+): Promise<{ ok: boolean; summary: EntitlementUsageSummary }> {
+  return requestJson(`/api/v1/admin/usage/${encodeURIComponent(userId)}/grant-addon`, {
+    method: 'POST',
+    body: JSON.stringify({ extraGb, reason }),
+  });
+}
+
+export function resetUserUsagePeriodApi(
+  userId: string,
+  applyRollover: boolean,
+  reason: string,
+): Promise<{ ok: boolean; summary: EntitlementUsageSummary }> {
+  return requestJson(`/api/v1/admin/usage/${encodeURIComponent(userId)}/reset`, {
+    method: 'POST',
+    body: JSON.stringify({ applyRollover, reason }),
+  });
+}
+
+export function updateUserQuotaPolicyApi(
+  userId: string,
+  payload: { quotaEnforcementMode: 'hard_cap' | 'throttle' | 'notify_only'; throttleLimitMbps: number; dataQuotaGb?: number },
+): Promise<{ ok: boolean; summary: EntitlementUsageSummary }> {
+  return requestJson(`/api/v1/admin/usage/${encodeURIComponent(userId)}/policy`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function createDataAddonApi(
+  payload: Omit<DataAddonPackage, 'id'> & { id?: string },
+): Promise<{ addon: DataAddonPackage }> {
+  return requestJson('/api/v1/admin/addons', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateDataAddonApi(
+  id: string,
+  payload: Omit<DataAddonPackage, 'id'>,
+): Promise<{ addon: DataAddonPackage }> {
+  return requestJson(`/api/v1/admin/addons/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteDataAddonApi(id: string): Promise<{ ok: boolean }> {
+  return requestJson(`/api/v1/admin/addons/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+}
+
+// --- Super Admin Runtime Platform, Dual Domains & Secrets Governance ---
+export function fetchRuntimeConfig(): Promise<{ config: RuntimePlatformConfigView }> {
+  return requestJson('/api/v1/admin/runtime-config');
+}
+
+export function saveRuntimeConfig(payload: {
+  appUrl?: string;
+  apiDomain?: string;
+  secondaryAppUrl?: string;
+  secondaryApiDomain?: string;
+  androidPackageName?: string;
+  androidSha256CertFingerprint?: string;
+  databaseUrl?: string;
+  databaseUrlUnpooled?: string;
+  jwtAccessSecret?: string;
+  jwtRefreshSecret?: string;
+  passwordResetSecret?: string;
+  wgAgentSharedSecret?: string;
+  clearSecretKeys?: SecretConfigKey[];
+}): Promise<{ ok: boolean; config: RuntimePlatformConfigView }> {
+  return requestJson('/api/v1/admin/runtime-config', {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function rotateRuntimeSecretApi(key: RotatableSecretKey): Promise<{
+  ok: boolean;
+  key: RotatableSecretKey;
+  generatedSecret: string;
+  config: RuntimePlatformConfigView;
+}> {
+  return requestJson('/api/v1/admin/runtime-config/rotate-secret', {
+    method: 'POST',
+    body: JSON.stringify({ key }),
+  });
+}
+
+export function testRuntimeDatabaseUrl(
+  connectionString: string,
+): Promise<NeonDbConnectionTestResult> {
+  return requestJson('/api/v1/admin/runtime-config/test-db', {
+    method: 'POST',
+    body: JSON.stringify({ connectionString }),
+  });
+}
+

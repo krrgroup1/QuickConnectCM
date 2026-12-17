@@ -36,6 +36,8 @@ class KeystoreCryptoManager @Inject constructor(
     private val encryptedWgPrivateKeyPref = stringPreferencesKey("wg_priv_sealed")
     private val wgPublicKeyPref = stringPreferencesKey("wg_pub_plain")
     private val encryptedRefreshTokenPref = stringPreferencesKey("auth_refresh_sealed")
+    private val encryptedAccessTokenPref = stringPreferencesKey("auth_access_sealed")
+    private val savedEmailPref = stringPreferencesKey("auth_email_plain")
 
     private fun getOrCreateMasterKey(): SecretKey {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -102,11 +104,36 @@ class KeystoreCryptoManager @Inject constructor(
 
     suspend fun getRefreshToken(): String? {
         val sealed = context.secureKeyStore.data.first()[encryptedRefreshTokenPref] ?: return null
-        return String(unseal(sealed), Charsets.UTF_8)
+        return runCatching { String(unseal(sealed), Charsets.UTF_8) }.getOrNull()
+    }
+
+    suspend fun saveAuthSession(accessToken: String, refreshToken: String, email: String?) {
+        val sealedAccess = seal(accessToken.toByteArray(Charsets.UTF_8))
+        val sealedRefresh = seal(refreshToken.toByteArray(Charsets.UTF_8))
+        context.secureKeyStore.edit { prefs ->
+            prefs[encryptedAccessTokenPref] = sealedAccess
+            prefs[encryptedRefreshTokenPref] = sealedRefresh
+            if (!email.isNullOrBlank()) {
+                prefs[savedEmailPref] = email
+            }
+        }
+    }
+
+    suspend fun getAccessToken(): String? {
+        val sealed = context.secureKeyStore.data.first()[encryptedAccessTokenPref] ?: return null
+        return runCatching { String(unseal(sealed), Charsets.UTF_8) }.getOrNull()
+    }
+
+    suspend fun getSavedEmail(): String? {
+        return context.secureKeyStore.data.first()[savedEmailPref]
     }
 
     suspend fun clearAuthTokens() {
-        context.secureKeyStore.edit { it.remove(encryptedRefreshTokenPref) }
+        context.secureKeyStore.edit {
+            it.remove(encryptedRefreshTokenPref)
+            it.remove(encryptedAccessTokenPref)
+            it.remove(savedEmailPref)
+        }
     }
 
     suspend fun getOrCreateDeviceFingerprint(): String {

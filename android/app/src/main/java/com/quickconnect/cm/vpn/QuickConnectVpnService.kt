@@ -26,6 +26,7 @@ class QuickConnectVpnService : VpnService() {
 
     @Inject lateinit var wireGuardManager: WireGuardManager
     @Inject lateinit var carrierOptimizer: CarrierOptimizer
+    @Inject lateinit var tunnelController: TunnelController
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val channelId = "quickconnect_vpn_status"
@@ -44,9 +45,14 @@ class QuickConnectVpnService : VpnService() {
         }
 
         scope.launch(Dispatchers.IO) {
+            var tick = 0
             while (isActive) {
                 delay(5000)
                 runCatching { wireGuardManager.refreshStatistics() }
+                tick += 1
+                if (tick % 3 == 0) {
+                    runCatching { tunnelController.syncUsageCheckpoint() }
+                }
             }
         }
     }

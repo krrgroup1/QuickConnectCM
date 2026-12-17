@@ -11,7 +11,10 @@ import {
   adminAuditLogs,
   adminUsers,
   appSettings,
+  blogArticles,
   carrierSettings,
+  contactMessages,
+  dataAddonPackages,
   dataPolicies,
   dnsSettings,
   fxExchangeRates,
@@ -23,6 +26,7 @@ import {
   premiumTrials,
   refreshTokens,
   securityEvents,
+  siteConfigs,
   subscriptionPlans,
   subscriptionTiers,
   supportTickets,
@@ -75,7 +79,22 @@ import {
   sweepExpiredEntitlements,
   writeSubscriptionAudit,
 } from '../services/subscriptionService.js';
+import {
+  checkUserAllowanceBeforeConnect,
+  computeUsageSummary,
+  recordIdempotentWireGuardTraffic,
+  updatePlanEntitlementQuotaSettings,
+} from '../services/usageService.js';
+import {
+  type SecretConfigKey,
+  getAdminRuntimeConfigView,
+  getEffectiveRuntimeSnapshotSafe,
+  rotateRuntimeSecret,
+  testNeonConnectionUrl,
+  updateRuntimePlatformConfig,
+} from '../services/runtimeConfigService.js';
 import { attachBillingRoutes } from './billingRoutes.js';
+import { attachCmsAndUsageRoutes } from './cmsAndUsageRoutes.js';
 
 function isPrivateOrLoopbackHost(host: string): boolean {
   const lower = host.trim().toLowerCase();
@@ -179,7 +198,7 @@ export function createApiV1Router(repoRootDir: string): express.Router {
   });
   router.use(apiLimiter);
 
-  // Ensure additive Drizzle migrations (e.g. 0001) & baseline tiers/methods seed once per cold start
+  // Ensure additive Drizzle migrations (e.g. 0001-0003), runtime secrets & baseline seed once per cold start
   router.use(async (req: Request, _res: Response, next) => {
     if (req.path === '/health' || !isNeonConfigured()) {
       next();
@@ -188,6 +207,7 @@ export function createApiV1Router(repoRootDir: string): express.Router {
     try {
       await ensureSchemaMigrated(repoRootDir);
       await ensureBillingDefaultsSeeded();
+      await getEffectiveRuntimeSnapshotSafe();
     } catch {
       // Handled explicitly by downstream bootstrap-status or DB-backed routes
     }
@@ -196,7 +216,10 @@ export function createApiV1Router(repoRootDir: string): express.Router {
 
   // --- System Health & Bootstrap Status ---
   router.get('/health', async (_req: Request, res: Response) => {
-    const dbHealth = await checkDatabaseHealth();
+    const [dbHealth, runtimeSnapshot] = await Promise.all([
+      checkDatabaseHealth(),
+      getEffectiveRuntimeSnapshotSafe(),
+    ]);
     const runtime = process.env.VERCEL
       ? 'vercel'
       : process.env.NETLIFY
@@ -213,6 +236,9 @@ export function createApiV1Router(repoRootDir: string): express.Router {
       neonLatencyMs: dbHealth.latencyMs,
       neonError: dbHealth.error ?? null,
       jwtConfigured: isJwtConfigured(),
+      appUrl: runtimeSnapshot.appUrl,
+      apiDomain: runtimeSnapshot.apiDomain,
+      supportedDomains: [runtimeSnapshot.appUrl, runtimeSnapshot.secondaryAppUrl],
       uptimeSeconds: Math.floor(process.uptime()),
       memoryRssMb: Math.round(process.memoryUsage().rss / (1024 * 1024)),
       timestamp: new Date().toISOString(),
@@ -540,6 +566,7 @@ export function createApiV1Router(repoRootDir: string): express.Router {
       activeSubscription: sub ?? null,
       trial: trial ? { ...trial, clock: computeRemainingClock(trial.expiresAt) } : null,
       entitlement,
+      usageSummary: computeUsageSummary(entitlement),
     });
   });
 
@@ -617,6 +644,14 @@ export function createApiV1Router(repoRootDir: string): express.Router {
 
     try {
       await sweepExpiredEntitlements(db);
+      const allowanceCheck = await checkUserAllowanceBeforeConnect(db, userId);
+      if (!allowanceCheck.allowed) {
+        res.status(403).json({
+          error: allowanceCheck.reason || 'VPN data allowance exceeded. Upgrade or top up to continue.',
+          usageSummary: allowanceCheck.summary,
+        });
+        return;
+      }
       const entitlement = await reconcileUserEntitlement(db, userId);
 
       const allocation = await db.transaction(async (tx) => {
@@ -1146,6 +1181,11 @@ export function createApiV1Router(repoRootDir: string): express.Router {
       trialsList,
       entitlementsList,
       usageAgg,
+      siteCfgRows,
+      articlesList,
+      contactMessagesList,
+      addonsList,
+      meteredTrafficAgg,
     ] = await Promise.all([
       db
         .select({
@@ -1205,6 +1245,11 @@ export function createApiV1Router(repoRootDir: string): express.Router {
       db.select().from(premiumTrials),
       db.select().from(vpnEntitlements),
       db.execute(sql`SELECT COALESCE(SUM(bytes_rx + bytes_tx), 0)::bigint AS total_bytes FROM vpn_session_statistics`),
+      db.select().from(siteConfigs).where(eq(siteConfigs.id, 'default')).limit(1),
+      db.select().from(blogArticles).orderBy(desc(blogArticles.publishedAt)),
+      db.select().from(contactMessages).orderBy(desc(contactMessages.createdAt)).limit(100),
+      db.select().from(dataAddonPackages).orderBy(dataAddonPackages.displayOrder),
+      db.execute(sql`SELECT COALESCE(SUM(bytes_rx + bytes_tx), 0)::bigint AS total_bytes FROM data_usage_records`),
     ]);
 
     const latestHealth = await db
@@ -1216,6 +1261,8 @@ export function createApiV1Router(repoRootDir: string): express.Router {
     const appRow = appCfg[0] ?? null;
     const vpnRow = vpnCfg[0] ?? null;
     const policyRow = policyCfg[0] ?? null;
+    const meteredTotal = Number((meteredTrafficAgg.rows[0] as { total_bytes?: string } | undefined)?.total_bytes || 0);
+    const sessionStatsTotal = Number((usageAgg.rows[0] as { total_bytes?: string } | undefined)?.total_bytes || 0);
 
     res.json({
       users: usersList,
@@ -1235,8 +1282,15 @@ export function createApiV1Router(repoRootDir: string): express.Router {
       activeSubscriptions: subsList.filter((s) => s.status === 'active'),
       subscriptions: subsList,
       trials: trialsList,
-      entitlements: entitlementsList,
-      totalTransferredBytes: Number((usageAgg.rows[0] as { total_bytes?: string } | undefined)?.total_bytes || 0),
+      entitlements: entitlementsList.map((e) => ({
+        ...e,
+        usageSummary: computeUsageSummary(e),
+      })),
+      siteConfig: siteCfgRows[0] ?? null,
+      articles: articlesList,
+      contactMessages: contactMessagesList,
+      addons: addonsList,
+      totalTransferredBytes: Math.max(meteredTotal, sessionStatsTotal),
       settings: {
         app: appRow
           ? {
@@ -1245,7 +1299,7 @@ export function createApiV1Router(repoRootDir: string): express.Router {
               dataWarningThresholdMb: policyRow?.defaultWarningBudgetMb ?? 50,
             }
           : null,
-        vpn: vpnRow ? { ...vpnRow, maxRetries: 4 } : null,
+        vpn: vpnRow ? { ...vpnRow, maxRetries: vpnRow.maxReconnectAttempts ?? 5 } : null,
         dns: dnsCfg[0] ?? null,
         dataPolicies: policyRow,
       },
@@ -1479,6 +1533,18 @@ export function createApiV1Router(repoRootDir: string): express.Router {
         });
       });
 
+      for (const p of wgStatus.peers) {
+        if ((p.rxBytes || 0) > 0 || (p.txBytes || 0) > 0) {
+          await recordIdempotentWireGuardTraffic(db, {
+            serverId: srv.id,
+            clientPublicKey: p.clientPublicKey,
+            rawRxBytes: p.rxBytes || 0,
+            rawTxBytes: p.txBytes || 0,
+            syncSource: 'vps_agent',
+          });
+        }
+      }
+
       res.json({
         reachable: true,
         interfaceName: wgStatus.interfaceName,
@@ -1672,6 +1738,14 @@ export function createApiV1Router(repoRootDir: string): express.Router {
         currency: z.string().min(3).max(6),
         durationDays: z.number().int().min(0),
         dataQuotaGb: z.number().int().min(0),
+        uploadQuotaGb: z.number().int().min(0).optional(),
+        downloadQuotaGb: z.number().int().min(0).optional(),
+        dailyQuotaGb: z.number().int().min(0).optional(),
+        weeklyQuotaGb: z.number().int().min(0).optional(),
+        rolloverEnabled: z.boolean().optional(),
+        throttleOnQuotaMbps: z.number().int().min(0).optional(),
+        fairUseNote: z.string().max(400).optional(),
+        isAddon: z.boolean().optional(),
         maxDevices: z.number().int().min(1),
         maxSimultaneousConnections: z.number().int().min(1).optional(),
         bandwidthLimitMbps: z.number().int().min(0),
@@ -1718,6 +1792,7 @@ export function createApiV1Router(repoRootDir: string): express.Router {
       })
       .where(eq(subscriptionPlans.id, id))
       .returning();
+    await updatePlanEntitlementQuotaSettings(db, id);
     await writeSubscriptionAudit(db, {
       actor: { userId: req.auth!.sub, email: req.auth!.email, role: req.auth!.role },
       action: 'PLAN_UPDATED',
@@ -1781,6 +1856,12 @@ export function createApiV1Router(repoRootDir: string): express.Router {
           healthCheckTimeoutMs: body.vpn.healthCheckTimeoutMs,
           retryBackoffCsv: body.vpn.retryBackoffCsv,
           allowAltUdp443: body.vpn.allowAltUdp443,
+          endpointSelectionPolicy: body.vpn.endpointSelectionPolicy,
+          autoFailoverEnabled: body.vpn.autoFailoverEnabled,
+          connectionTimeoutMs: body.vpn.connectionTimeoutMs,
+          maxReconnectAttempts: body.vpn.maxReconnectAttempts,
+          networkChangeDetection: body.vpn.networkChangeDetection,
+          udpConnectivityCheck: body.vpn.udpConnectivityCheck,
           updatedAt: new Date(),
         };
         const cleanVpn = Object.fromEntries(
@@ -1818,6 +1899,13 @@ export function createApiV1Router(repoRootDir: string): express.Router {
         const polPatch: Partial<typeof dataPolicies.$inferInsert> = {
           freeTierBandwidthMbps: body.dataPolicies.freeTierBandwidthMbps,
           freeTierMonthlyQuotaGb: body.dataPolicies.freeTierMonthlyQuotaGb,
+          defaultPackageQuotaGb: body.dataPolicies.defaultPackageQuotaGb,
+          usageWarningThresholdsCsv: body.dataPolicies.usageWarningThresholdsCsv,
+          fairUseDailyCapGb: body.dataPolicies.fairUseDailyCapGb,
+          throttleSpeedMbps: body.dataPolicies.throttleSpeedMbps,
+          defaultRolloverEnabled: body.dataPolicies.defaultRolloverEnabled,
+          usageResetPeriod: body.dataPolicies.usageResetPeriod,
+          extraDataEnabled: body.dataPolicies.extraDataEnabled,
           defaultWarningBudgetMb: body.dataPolicies.defaultWarningBudgetMb,
           defaultSpeedtestCapKb: body.dataPolicies.defaultSpeedtestCapKb,
           updatedAt: new Date(),
@@ -1887,7 +1975,130 @@ export function createApiV1Router(repoRootDir: string): express.Router {
     res.json({ path: relPath, content: fs.readFileSync(resolved, 'utf8') });
   });
 
+  // --- Super Admin Runtime Platform Configuration & Secrets Governance ---
+  const runtimeSecretKeyEnum = z.enum([
+    'DATABASE_URL',
+    'DATABASE_URL_UNPOOLED',
+    'JWT_ACCESS_SECRET',
+    'JWT_REFRESH_SECRET',
+    'PASSWORD_RESET_SECRET',
+    'WG_AGENT_SHARED_SECRET',
+  ]);
+
+  router.get('/admin/runtime-config', requireAuth, requireSuperAdmin, async (_req: AuthenticatedRequest, res: Response) => {
+    try {
+      const config = await getAdminRuntimeConfigView(getDb());
+      res.json({ config });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to load runtime config' });
+    }
+  });
+
+  router.put('/admin/runtime-config', requireAuth, requireSuperAdmin, async (req: AuthenticatedRequest, res: Response) => {
+    const parsed = z
+      .object({
+        appUrl: z.string().min(8).max(300).optional(),
+        apiDomain: z.string().min(8).max(300).optional(),
+        secondaryAppUrl: z.string().min(8).max(300).optional(),
+        secondaryApiDomain: z.string().min(8).max(300).optional(),
+        androidPackageName: z.string().min(3).max(160).optional(),
+        androidSha256CertFingerprint: z.string().max(1000).optional(),
+        databaseUrl: z.string().max(1000).optional(),
+        databaseUrlUnpooled: z.string().max(1000).optional(),
+        jwtAccessSecret: z.string().max(512).optional(),
+        jwtRefreshSecret: z.string().max(512).optional(),
+        passwordResetSecret: z.string().max(512).optional(),
+        wgAgentSharedSecret: z.string().max(512).optional(),
+        clearSecretKeys: z.array(runtimeSecretKeyEnum).optional(),
+      })
+      .safeParse(req.body ?? {});
+
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid runtime configuration fields', details: parsed.error.flatten() });
+      return;
+    }
+
+    try {
+      const config = await updateRuntimePlatformConfig(
+        getDb(),
+        { userId: req.auth!.sub, email: req.auth!.email },
+        {
+          ...parsed.data,
+          clearSecretKeys: parsed.data.clearSecretKeys as SecretConfigKey[] | undefined,
+        },
+      );
+      res.json({ ok: true, config });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to update runtime configuration' });
+    }
+  });
+
+  router.post(
+    '/admin/runtime-config/rotate-secret',
+    requireAuth,
+    requireSuperAdmin,
+    async (req: AuthenticatedRequest, res: Response) => {
+      const parsed = z
+        .object({
+          key: z.enum([
+            'JWT_ACCESS_SECRET',
+            'JWT_REFRESH_SECRET',
+            'PASSWORD_RESET_SECRET',
+            'WG_AGENT_SHARED_SECRET',
+          ]),
+        })
+        .safeParse(req.body ?? {});
+
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Valid secret key required for rotation' });
+        return;
+      }
+
+      try {
+        const result = await rotateRuntimeSecret(
+          getDb(),
+          { userId: req.auth!.sub, email: req.auth!.email },
+          parsed.data.key,
+        );
+        res.json({ ok: true, ...result });
+      } catch (err) {
+        res.status(500).json({ error: err instanceof Error ? err.message : 'Secret rotation failed' });
+      }
+    },
+  );
+
+  router.post(
+    '/admin/runtime-config/test-db',
+    requireAuth,
+    requireSuperAdmin,
+    async (req: AuthenticatedRequest, res: Response) => {
+      const parsed = z
+        .object({
+          connectionString: z.string().min(12).max(1000),
+        })
+        .safeParse(req.body ?? {});
+
+      if (!parsed.success) {
+        res.status(400).json({ error: 'A valid PostgreSQL connection string is required.' });
+        return;
+      }
+
+      try {
+        const result = await testNeonConnectionUrl(parsed.data.connectionString);
+        res.json(result);
+      } catch (err) {
+        res.status(400).json({
+          ok: false,
+          latencyMs: -1,
+          error: err instanceof Error ? err.message : 'Invalid PostgreSQL connection string',
+        });
+      }
+    },
+  );
+
   attachBillingRoutes(router);
+  attachCmsAndUsageRoutes(router);
 
   return router;
 }
+

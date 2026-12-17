@@ -4,12 +4,15 @@ import { type AppDatabase, getDb, isNeonConfigured } from '../config/database.js
 import {
   adminAuditLogs,
   appSettings,
+  blogArticles,
+  dataAddonPackages,
   fxExchangeRates,
   notificationConfigs,
   paymentMethods,
   paymentReceipts,
   paymentSubmissions,
   premiumTrials,
+  siteConfigs,
   subscriptionApprovals,
   subscriptionAuditLogs,
   subscriptionNotifications,
@@ -57,7 +60,10 @@ export async function ensureBillingDefaultsSeeded(): Promise<void> {
       const db = getDb();
       const [tierCheck] = await db.select({ id: subscriptionTiers.id }).from(subscriptionTiers).limit(1);
       const [methodCheck] = await db.select({ id: paymentMethods.id }).from(paymentMethods).limit(1);
-      if (!tierCheck || !methodCheck) {
+      const [siteCheck] = await db.select({ id: siteConfigs.id }).from(siteConfigs).limit(1);
+      const [articleCheck] = await db.select({ id: blogArticles.id }).from(blogArticles).limit(1);
+      const [addonCheck] = await db.select({ id: dataAddonPackages.id }).from(dataAddonPackages).limit(1);
+      if (!tierCheck || !methodCheck || !siteCheck || !articleCheck || !addonCheck) {
         await seedBaselineReferenceData();
       }
     })().catch((err) => {
@@ -369,6 +375,9 @@ export async function reconcileUserEntitlement(
       dataQuotaGb: plan?.unlimitedData ? 0 : plan?.dataQuotaGb ?? 150,
       unlimitedBandwidth: plan?.unlimitedBandwidth ?? false,
       unlimitedData: plan?.unlimitedData ?? false,
+      throttleLimitMbps: plan?.throttleOnQuotaMbps ?? 0,
+      quotaEnforcementMode:
+        plan && plan.throttleOnQuotaMbps > 0 ? 'throttle' : ('hard_cap' as const),
       priorityLevel: plan?.priorityLevel ?? tier?.serverPriority ?? 65,
       allowedServerTiersCsv: plan?.allowedServerTiersCsv || tier?.allowedServerTiersCsv || 'free,premium',
       allowedLocationIdsJson: allowedLocs,

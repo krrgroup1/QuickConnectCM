@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
+  bigint,
   boolean,
   check,
   index,
@@ -63,6 +64,14 @@ export const subscriptionPlans = pgTable(
     currency: text('currency').notNull().default('XAF'),
     durationDays: integer('duration_days').notNull().default(30),
     dataQuotaGb: integer('data_quota_gb').notNull().default(100),
+    uploadQuotaGb: integer('upload_quota_gb').notNull().default(0),
+    downloadQuotaGb: integer('download_quota_gb').notNull().default(0),
+    dailyQuotaGb: integer('daily_quota_gb').notNull().default(0),
+    weeklyQuotaGb: integer('weekly_quota_gb').notNull().default(0),
+    rolloverEnabled: boolean('rollover_enabled').notNull().default(false),
+    throttleOnQuotaMbps: integer('throttle_on_quota_mbps').notNull().default(0),
+    fairUseNote: text('fair_use_note').notNull().default(''),
+    isAddon: boolean('is_addon').notNull().default(false),
     maxDevices: integer('max_devices').notNull().default(3),
     maxSimultaneousConnections: integer('max_simultaneous_connections').notNull().default(2),
     bandwidthLimitMbps: integer('bandwidth_limit_mbps').notNull().default(100),
@@ -353,6 +362,16 @@ export const vpnEntitlements = pgTable(
     maxConnections: integer('max_connections').notNull().default(1),
     bandwidthLimitMbps: integer('bandwidth_limit_mbps').notNull().default(20),
     dataQuotaGb: integer('data_quota_gb').notNull().default(5),
+    usedBytesTotal: bigint('used_bytes_total', { mode: 'number' }).notNull().default(0),
+    usedBytesUpload: bigint('used_bytes_upload', { mode: 'number' }).notNull().default(0),
+    usedBytesDownload: bigint('used_bytes_download', { mode: 'number' }).notNull().default(0),
+    bonusDataGb: integer('bonus_data_gb').notNull().default(0),
+    rolloverBytes: bigint('rollover_bytes', { mode: 'number' }).notNull().default(0),
+    quotaEnforcementMode: text('quota_enforcement_mode').notNull().default('hard_cap'),
+    throttled: boolean('throttled').notNull().default(false),
+    throttleLimitMbps: integer('throttle_limit_mbps').notNull().default(0),
+    lastThresholdNotifiedPct: integer('last_threshold_notified_pct').notNull().default(0),
+    usageResetAt: timestamp('usage_reset_at', { withTimezone: true }),
     unlimitedBandwidth: boolean('unlimited_bandwidth').notNull().default(false),
     unlimitedData: boolean('unlimited_data').notNull().default(false),
     priorityLevel: integer('priority_level').notNull().default(10),
@@ -375,6 +394,39 @@ export const vpnEntitlements = pgTable(
       sql`${t.status} IN ('enabled', 'pending_provisioning', 'provisioning_failed', 'expired', 'suspended', 'cancelled', 'disabled')`,
     ),
   ],
+);
+
+export const dataAddonPackages = pgTable('data_addon_packages', {
+  id: text('id').primaryKey(),
+  code: text('code').notNull().unique(),
+  name: text('name').notNull(),
+  description: text('description').notNull().default(''),
+  extraDataGb: integer('extra_data_gb').notNull(),
+  priceXaf: integer('price_xaf').notNull().default(0),
+  validityDays: integer('validity_days').notNull().default(30),
+  active: boolean('active').notNull().default(true),
+  displayOrder: integer('display_order').notNull().default(10),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const usageSyncCheckpoints = pgTable(
+  'usage_sync_checkpoints',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    peerId: uuid('peer_id').notNull().unique(),
+    serverId: text('server_id').notNull(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    subscriptionId: uuid('subscription_id'),
+    lastRawRxBytes: bigint('last_raw_rx_bytes', { mode: 'number' }).notNull().default(0),
+    lastRawTxBytes: bigint('last_raw_tx_bytes', { mode: 'number' }).notNull().default(0),
+    cumulativeDeltaRxBytes: bigint('cumulative_delta_rx_bytes', { mode: 'number' }).notNull().default(0),
+    cumulativeDeltaTxBytes: bigint('cumulative_delta_tx_bytes', { mode: 'number' }).notNull().default(0),
+    lastIdempotencyKey: text('last_idempotency_key'),
+    lastSyncedAt: timestamp('last_synced_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index('idx_usage_sync_user').on(t.userId, t.lastSyncedAt)],
 );
 
 export const subscriptionNotifications = pgTable(

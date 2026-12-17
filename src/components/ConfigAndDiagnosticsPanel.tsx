@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Gauge, Save } from 'lucide-react';
 import { resolveDiagnosticTicket, saveGlobalSettings } from '../lib/apiClient';
+import { RuntimePlatformConfigSection } from './RuntimePlatformConfigSection';
 import type { AuditLog, DiagnosticTicket, GlobalSettingsBundle } from '../types/vpn';
 
 interface ConfigAndDiagnosticsPanelProps {
+  currentUserRole?: string;
   settings: GlobalSettingsBundle;
   tickets: DiagnosticTicket[];
   auditLogs: AuditLog[];
@@ -18,6 +20,7 @@ interface SpeedResult {
 }
 
 export const ConfigAndDiagnosticsPanel: React.FC<ConfigAndDiagnosticsPanelProps> = ({
+  currentUserRole,
   settings,
   tickets,
   auditLogs,
@@ -44,6 +47,24 @@ export const ConfigAndDiagnosticsPanel: React.FC<ConfigAndDiagnosticsPanelProps>
     settings.app?.minAndroidVersion || '1.0.0',
   );
   const [maintenanceMode, setMaintenanceMode] = useState(settings.app?.maintenanceMode ?? false);
+  const [endpointSelectionPolicy, setEndpointSelectionPolicy] = useState(
+    settings.vpn?.endpointSelectionPolicy || 'lowest_latency',
+  );
+  const [autoFailoverEnabled, setAutoFailoverEnabled] = useState(
+    settings.vpn?.autoFailoverEnabled ?? true,
+  );
+  const [connectionTimeoutMs, setConnectionTimeoutMs] = useState(
+    settings.vpn?.connectionTimeoutMs ?? 8000,
+  );
+  const [maxReconnectAttempts, setMaxReconnectAttempts] = useState(
+    settings.vpn?.maxReconnectAttempts ?? settings.vpn?.maxRetries ?? 5,
+  );
+  const [networkChangeDetection, setNetworkChangeDetection] = useState(
+    settings.vpn?.networkChangeDetection ?? true,
+  );
+  const [udpConnectivityCheck, setUdpConnectivityCheck] = useState(
+    settings.vpn?.udpConnectivityCheck ?? true,
+  );
 
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
@@ -63,6 +84,12 @@ export const ConfigAndDiagnosticsPanel: React.FC<ConfigAndDiagnosticsPanelProps>
     setMinTrialEligibilityMb(settings.app?.minTrialEligibilityMb ?? 50);
     setMinAndroidVersion(settings.app?.minAndroidVersion || '1.0.0');
     setMaintenanceMode(settings.app?.maintenanceMode ?? false);
+    setEndpointSelectionPolicy(settings.vpn?.endpointSelectionPolicy || 'lowest_latency');
+    setAutoFailoverEnabled(settings.vpn?.autoFailoverEnabled ?? true);
+    setConnectionTimeoutMs(settings.vpn?.connectionTimeoutMs ?? 8000);
+    setMaxReconnectAttempts(settings.vpn?.maxReconnectAttempts ?? settings.vpn?.maxRetries ?? 5);
+    setNetworkChangeDetection(settings.vpn?.networkChangeDetection ?? true);
+    setUdpConnectivityCheck(settings.vpn?.udpConnectivityCheck ?? true);
   }, [settings]);
 
   const handleSave = async (e: React.FormEvent) => {
@@ -85,7 +112,13 @@ export const ConfigAndDiagnosticsPanel: React.FC<ConfigAndDiagnosticsPanelProps>
           keepaliveSeconds,
           handshakeTimeoutMs: settings.vpn?.handshakeTimeoutMs ?? 10000,
           healthCheckTimeoutMs,
-          maxRetries: settings.vpn?.maxRetries ?? 4,
+          maxRetries: maxReconnectAttempts,
+          endpointSelectionPolicy,
+          autoFailoverEnabled,
+          connectionTimeoutMs,
+          maxReconnectAttempts,
+          networkChangeDetection,
+          udpConnectivityCheck,
         },
         dns: {
           primaryDns,
@@ -262,6 +295,36 @@ export const ConfigAndDiagnosticsPanel: React.FC<ConfigAndDiagnosticsPanelProps>
               className="w-full bg-[#0B0D10] border border-zinc-800 rounded-lg px-3 py-2 font-mono text-white"
             />
           </label>
+          <label className="space-y-1">
+            <span className="text-xs text-zinc-400">Endpoint Selection Policy</span>
+            <select
+              value={endpointSelectionPolicy}
+              onChange={(e) => setEndpointSelectionPolicy(e.target.value)}
+              className="w-full bg-[#0B0D10] border border-zinc-800 rounded-lg px-3 py-2 text-white"
+            >
+              <option value="lowest_latency">Lowest Latency (Cameroon First)</option>
+              <option value="priority_weighted">Priority Weighted</option>
+              <option value="carrier_affinity">Carrier Affinity (MTN / Orange)</option>
+            </select>
+          </label>
+          <label className="space-y-1">
+            <span className="text-xs text-zinc-400">Connection Timeout (ms)</span>
+            <input
+              type="number"
+              value={connectionTimeoutMs}
+              onChange={(e) => setConnectionTimeoutMs(Number(e.target.value))}
+              className="w-full bg-[#0B0D10] border border-zinc-800 rounded-lg px-3 py-2 font-mono text-white"
+            />
+          </label>
+          <label className="space-y-1">
+            <span className="text-xs text-zinc-400">Max Reconnect Attempts</span>
+            <input
+              type="number"
+              value={maxReconnectAttempts}
+              onChange={(e) => setMaxReconnectAttempts(Number(e.target.value))}
+              className="w-full bg-[#0B0D10] border border-zinc-800 rounded-lg px-3 py-2 font-mono text-white"
+            />
+          </label>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-zinc-800/80">
@@ -274,6 +337,33 @@ export const ConfigAndDiagnosticsPanel: React.FC<ConfigAndDiagnosticsPanelProps>
                 className="accent-[#F97316]"
               />
               Enable DNS-over-HTTPS (DoH)
+            </label>
+            <label className="inline-flex items-center gap-2 text-zinc-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={autoFailoverEnabled}
+                onChange={(e) => setAutoFailoverEnabled(e.target.checked)}
+                className="accent-[#F97316]"
+              />
+              Auto Server Failover
+            </label>
+            <label className="inline-flex items-center gap-2 text-zinc-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={networkChangeDetection}
+                onChange={(e) => setNetworkChangeDetection(e.target.checked)}
+                className="accent-[#F97316]"
+              />
+              Network Handover Detection
+            </label>
+            <label className="inline-flex items-center gap-2 text-zinc-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={udpConnectivityCheck}
+                onChange={(e) => setUdpConnectivityCheck(e.target.checked)}
+                className="accent-[#F97316]"
+              />
+              UDP Handshake Pre-Check
             </label>
             <label className="inline-flex items-center gap-2 text-zinc-300 cursor-pointer">
               <input
@@ -294,6 +384,8 @@ export const ConfigAndDiagnosticsPanel: React.FC<ConfigAndDiagnosticsPanelProps>
           </button>
         </div>
       </form>
+
+      {currentUserRole === 'super_admin' && <RuntimePlatformConfigSection />}
 
       {/* Bounded 1 MB Speed Check */}
       <div className="bg-[#12161C] border border-zinc-800/80 rounded-xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">

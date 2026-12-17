@@ -243,18 +243,25 @@ data class AppSettingsDto(
 
 @Serializable
 data class VpnSettingsDto(
-    val defaultMtu: Int,
-    val keepaliveSeconds: Int,
-    val handshakeTimeoutMs: Int,
-    val healthCheckTimeoutMs: Int,
-    val maxRetries: Int
+    val defaultMtu: Int = 1280,
+    val keepaliveSeconds: Int = 25,
+    val handshakeTimeoutMs: Int = 10000,
+    val healthCheckTimeoutMs: Int = 3000,
+    val maxRetries: Int = 3,
+    val allowAltUdp443: Boolean = false,
+    val endpointSelectionPolicy: String = "lowest_latency",
+    val autoFailoverEnabled: Boolean = true,
+    val connectionTimeoutMs: Int = 12000,
+    val maxReconnectAttempts: Int = 5,
+    val networkChangeDetection: Boolean = true,
+    val udpConnectivityCheck: Boolean = true
 )
 
 @Serializable
 data class DnsSettingsDto(
-    val primaryDns: String,
-    val secondaryDns: String,
-    val dohEnabled: Boolean
+    val primaryDns: String = "1.1.1.1",
+    val secondaryDns: String = "9.9.9.9",
+    val dohEnabled: Boolean = true
 )
 
 @Serializable
@@ -266,6 +273,117 @@ data class AppConfigResponse(
 
 @Serializable
 data class IpCheckResponse(val observedIp: String, val timestamp: String)
+
+@Serializable
+data class UsageSummaryDto(
+    val allowanceGb: Double = 0.0,
+    val bonusDataGb: Double = 0.0,
+    val rolloverGb: Double = 0.0,
+    val usedBytesTotal: Long = 0L,
+    val usedBytesUpload: Long = 0L,
+    val usedBytesDownload: Long = 0L,
+    val usedMb: Double = 0.0,
+    val usedGb: Double = 0.0,
+    val remainingGb: Double = 0.0,
+    val percentUsed: Double = 0.0,
+    val unlimitedData: Boolean = false,
+    val throttled: Boolean = false,
+    val throttleLimitMbps: Int = 0,
+    val quotaEnforcementMode: String = "hard_cap",
+    val quotaExceeded: Boolean = false,
+    val lastSyncedAt: String? = null
+)
+
+@Serializable
+data class UsageSummaryResponse(
+    val summary: UsageSummaryDto,
+    val addons: List<DataAddonDto> = emptyList()
+)
+
+@Serializable
+data class UsageReportRequest(
+    val peerId: String,
+    val rawRxBytes: Long? = null,
+    val rawTxBytes: Long? = null,
+    val idempotencyKey: String? = null
+)
+
+@Serializable
+data class UsageReportResponse(
+    val ok: Boolean = true,
+    val deltaTotalBytes: Long = 0L,
+    val summary: UsageSummaryDto? = null
+)
+
+@Serializable
+data class DataAddonDto(
+    val id: String,
+    val code: String,
+    val name: String,
+    val description: String = "",
+    val extraDataGb: Int,
+    val priceXaf: Int,
+    val validityDays: Int = 30
+)
+
+@Serializable
+data class PaymentMethodDto(
+    val id: String,
+    val name: String,
+    val providerCode: String,
+    val accountHolderName: String = "",
+    val registeredNumber: String = "",
+    val instructions: String = "",
+    val referenceRequirements: String = "",
+    val enabled: Boolean = true
+)
+
+@Serializable
+data class BillingCatalogResponse(
+    val plans: List<SubscriptionPlanDto> = emptyList(),
+    val paymentMethods: List<PaymentMethodDto> = emptyList()
+)
+
+@Serializable
+data class VpnEntitlementDto(
+    val status: String = "disabled",
+    val sourceType: String = "none",
+    val bandwidthLimitMbps: Int = 0,
+    val dataQuotaGb: Int = 0,
+    val maxDevices: Int = 1,
+    val maxConnections: Int = 1,
+    val unlimitedData: Boolean = false,
+    val throttled: Boolean = false,
+    val throttleLimitMbps: Int = 0,
+    val expiresAt: String? = null
+)
+
+@Serializable
+data class BillingMeResponse(
+    val entitlement: VpnEntitlementDto? = null,
+    val activeSubscription: ActiveSubscriptionDto? = null,
+    val trial: TrialStatusDto? = null,
+    val usageSummary: UsageSummaryDto? = null,
+    val addons: List<DataAddonDto> = emptyList()
+)
+
+@Serializable
+data class ManualPaymentSubmitRequest(
+    val planId: String,
+    val paymentMethodId: String,
+    val amount: Int,
+    val currency: String = "XAF",
+    val transactionReference: String,
+    val senderNumber: String = "",
+    val paymentDate: String,
+    val userNotes: String = ""
+)
+
+@Serializable
+data class AddonTopUpRequest(
+    val transactionReference: String,
+    val notes: String = ""
+)
 
 interface QuickConnectApiService {
     @POST("/api/v1/auth/register")
@@ -291,6 +409,34 @@ interface QuickConnectApiService {
 
     @GET("/api/v1/user/subscription")
     suspend fun getUserSubscription(@Header("Authorization") bearer: String): UserSubscriptionResponse
+
+    @GET("/api/v1/billing/catalog")
+    suspend fun getBillingCatalog(): BillingCatalogResponse
+
+    @GET("/api/v1/billing/me")
+    suspend fun getBillingMe(@Header("Authorization") bearer: String): BillingMeResponse
+
+    @POST("/api/v1/billing/payments/manual")
+    suspend fun submitManualPayment(
+        @Header("Authorization") bearer: String,
+        @Body request: ManualPaymentSubmitRequest
+    ): GenericOkResponse
+
+    @GET("/api/v1/usage/summary")
+    suspend fun getUsageSummary(@Header("Authorization") bearer: String): UsageSummaryResponse
+
+    @POST("/api/v1/usage/report")
+    suspend fun reportUsage(
+        @Header("Authorization") bearer: String,
+        @Body request: UsageReportRequest
+    ): UsageReportResponse
+
+    @POST("/api/v1/billing/addons/{addonId}/request")
+    suspend fun requestAddonTopUp(
+        @Header("Authorization") bearer: String,
+        @Path("addonId") addonId: String,
+        @Body request: AddonTopUpRequest
+    ): GenericOkResponse
 
     @POST("/api/v1/devices/register")
     suspend fun registerDevice(

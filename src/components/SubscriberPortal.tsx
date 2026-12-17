@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Clock,
   CreditCard,
+  Database,
   FileUp,
   LogOut,
   RefreshCw,
@@ -20,6 +21,7 @@ import {
   fetchMyBilling,
   fetchReceiptPreview,
   markNotificationRead,
+  requestAddonTopUp,
   resubmitPaymentEvidence,
   submitManualPaymentApi,
 } from '../lib/apiClient';
@@ -95,6 +97,8 @@ export const SubscriberPortal: React.FC<SubscriberPortalProps> = ({ user, onLogo
   } | null>(null);
 
   const [submitting, setSubmitting] = useState(false);
+  const [addonTxRef, setAddonTxRef] = useState('');
+  const [selectedAddonId, setSelectedAddonId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -395,6 +399,177 @@ export const SubscriberPortal: React.FC<SubscriberPortalProps> = ({ user, onLogo
             )}
           </div>
         </div>
+
+        {/* Measured VPN Service Data Allowance & Extra Data Add-Ons */}
+        {me?.usageSummary && (
+          <section className="bg-[#12161C] border border-zinc-800/80 rounded-xl p-6 space-y-5">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <div className="flex items-center gap-2 text-xs font-mono uppercase text-zinc-400">
+                  <Database className="w-4 h-4 text-[#F97316]" />
+                  VPN Service Data Allowance (Metered on WireGuard Gateway)
+                </div>
+                <div className="mt-1.5 flex items-baseline gap-3">
+                  <span className="text-2xl font-semibold font-mono tabular-nums text-white">
+                    {me.usageSummary.unlimitedData
+                      ? `${me.usageSummary.usedGb.toFixed(2)} GB used`
+                      : `${me.usageSummary.remainingGb.toFixed(2)} GB remaining`}
+                  </span>
+                  {!me.usageSummary.unlimitedData && (
+                    <span className="text-xs font-mono text-zinc-400">
+                      of {me.usageSummary.allowanceGb.toFixed(1)} GB total allowance (
+                      {me.usageSummary.percentUsed.toFixed(1)}% consumed)
+                    </span>
+                  )}
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-2 text-[11px] font-mono">
+                <span className="px-2.5 py-1 rounded border border-zinc-800 bg-[#0B0D10] text-zinc-300">
+                  UP {(me.usageSummary.usedBytesUpload / (1024 * 1024)).toFixed(1)} MB
+                </span>
+                <span className="px-2.5 py-1 rounded border border-zinc-800 bg-[#0B0D10] text-zinc-300">
+                  DOWN {(me.usageSummary.usedBytesDownload / (1024 * 1024)).toFixed(1)} MB
+                </span>
+                {me.usageSummary.bonusDataGb > 0 && (
+                  <span className="px-2.5 py-1 rounded border border-emerald-800/60 bg-emerald-950/30 text-emerald-300">
+                    +{me.usageSummary.bonusDataGb} GB Add-On
+                  </span>
+                )}
+                {me.usageSummary.throttled && (
+                  <span className="px-2.5 py-1 rounded border border-amber-700/60 bg-amber-950/40 text-amber-300">
+                    THROTTLED ({me.usageSummary.throttleLimitMbps} Mbps)
+                  </span>
+                )}
+                {me.usageSummary.quotaExceeded && !me.usageSummary.throttled && (
+                  <span className="px-2.5 py-1 rounded border border-red-700/60 bg-red-950/40 text-red-300">
+                    QUOTA REACHED
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {!me.usageSummary.unlimitedData && (
+              <div className="space-y-2">
+                <div className="h-2.5 w-full rounded-full bg-zinc-900 overflow-hidden border border-zinc-800">
+                  <div
+                    className={`h-full transition-all ${
+                      me.usageSummary.percentUsed >= 95
+                        ? 'bg-red-500'
+                        : me.usageSummary.percentUsed >= 75
+                        ? 'bg-amber-500'
+                        : 'bg-[#F97316]'
+                    }`}
+                    style={{ width: `${Math.min(100, Math.max(2, me.usageSummary.percentUsed))}%` }}
+                  />
+                </div>
+                <p className="text-xs text-zinc-400">
+                  Note: QuickConnect CM&apos;s VPN service allowance meters encrypted tunnel traffic across
+                  our WireGuard servers. Standard MTN or Orange Cameroon mobile data connectivity is still
+                  required unless you are using an active carrier-sponsored access arrangement.
+                </p>
+              </div>
+            )}
+
+            {(me.addons || []).length > 0 && !me.usageSummary.unlimitedData && (
+              <div className="pt-4 border-t border-zinc-800/80 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
+                    Need More Allowance? Request an Extra Data Add-On
+                  </h3>
+                  <span className="text-[11px] text-zinc-500 font-mono">
+                    Reviewed by Super Admin
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  {me.addons!.map((addon) => {
+                    const isPicked = selectedAddonId === addon.id;
+                    return (
+                      <div
+                        key={addon.id}
+                        className={`p-3.5 rounded-lg border bg-[#0B0D10] flex flex-col justify-between gap-2.5 ${
+                          isPicked ? 'border-[#F97316]' : 'border-zinc-800'
+                        }`}
+                      >
+                        <div>
+                          <div className="flex items-center justify-between">
+                            <span className="text-sm font-semibold text-white">
+                              +{addon.extraDataGb} GB
+                            </span>
+                            <span className="text-xs font-mono text-[#F97316]">
+                              {addon.priceXaf.toLocaleString()} XAF
+                            </span>
+                          </div>
+                          <div className="text-xs font-medium text-zinc-300 mt-0.5">{addon.name}</div>
+                          <p className="text-[11px] text-zinc-500 mt-1">{addon.description}</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedAddonId(isPicked ? null : addon.id);
+                            setAddonTxRef('');
+                          }}
+                          className={`w-full py-1.5 rounded text-xs font-medium border ${
+                            isPicked
+                              ? 'border-[#F97316] bg-[#F97316] text-white'
+                              : 'border-zinc-700 text-zinc-200 hover:border-[#F97316]'
+                          }`}
+                        >
+                          {isPicked ? 'Cancel Top-Up' : `Select +${addon.extraDataGb} GB`}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {selectedAddonId && (
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      if (!addonTxRef.trim()) {
+                        setErrorMsg('Please enter your MoMo/Orange Money transaction reference.');
+                        return;
+                      }
+                      setSubmitting(true);
+                      setErrorMsg(null);
+                      setNotice(null);
+                      try {
+                        const res = await requestAddonTopUp(selectedAddonId, {
+                          transactionReference: addonTxRef.trim(),
+                        });
+                        setNotice(res.message);
+                        setSelectedAddonId(null);
+                        setAddonTxRef('');
+                        await loadAll();
+                      } catch (err) {
+                        setErrorMsg(
+                          err instanceof Error ? err.message : 'Failed to request extra data add-on',
+                        );
+                      } finally {
+                        setSubmitting(false);
+                      }
+                    }}
+                    className="flex flex-col sm:flex-row gap-2 pt-2"
+                  >
+                    <input
+                      required
+                      value={addonTxRef}
+                      onChange={(e) => setAddonTxRef(e.target.value)}
+                      placeholder="Enter MoMo / Orange Money Transaction Reference..."
+                      className="flex-1 bg-[#0B0D10] border border-zinc-800 rounded-lg px-3 py-2 text-xs font-mono text-white"
+                    />
+                    <button
+                      type="submit"
+                      disabled={submitting}
+                      className="px-4 py-2 rounded-lg bg-[#F97316] text-white text-xs font-medium hover:bg-[#EA580C] disabled:opacity-50"
+                    >
+                      {submitting ? 'Submitting...' : 'Submit Top-Up Request'}
+                    </button>
+                  </form>
+                )}
+              </div>
+            )}
+          </section>
+        )}
 
         {/* Subscription Plans Catalog */}
         <section className="space-y-4">

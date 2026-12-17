@@ -59,6 +59,9 @@ export const PlansAndTiersSection: React.FC<PlansAndTiersSectionProps> = ({
     currency: 'XAF',
     durationDays: 30,
     dataQuotaGb: 150,
+    dailyQuotaGb: 0,
+    throttleOnQuotaMbps: 0,
+    rolloverEnabled: false,
     maxDevices: 3,
     maxSimultaneousConnections: 3,
     bandwidthLimitMbps: 200,
@@ -124,6 +127,9 @@ export const PlansAndTiersSection: React.FC<PlansAndTiersSectionProps> = ({
             : null,
         durationDays: Number(editingPlan.durationDays),
         dataQuotaGb: Number(editingPlan.dataQuotaGb),
+        dailyQuotaGb: Number(editingPlan.dailyQuotaGb ?? 0),
+        throttleOnQuotaMbps: Number(editingPlan.throttleOnQuotaMbps ?? 0),
+        rolloverEnabled: Boolean(editingPlan.rolloverEnabled),
         maxDevices: Number(editingPlan.maxDevices),
         maxSimultaneousConnections: Number(editingPlan.maxSimultaneousConnections),
         bandwidthLimitMbps: Number(editingPlan.bandwidthLimitMbps),
@@ -479,6 +485,28 @@ export const PlansAndTiersSection: React.FC<PlansAndTiersSectionProps> = ({
                   />
                 </label>
                 <label className="space-y-1">
+                  <span className="text-xs text-zinc-400">Daily Cap (GB, 0=None)</span>
+                  <input
+                    type="number"
+                    value={editingPlan.dailyQuotaGb ?? 0}
+                    onChange={(e) =>
+                      setEditingPlan({ ...editingPlan, dailyQuotaGb: Number(e.target.value) })
+                    }
+                    className="w-full bg-[#0B0D10] border border-zinc-800 rounded-lg px-3 py-2 font-mono text-white"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-xs text-zinc-400">Throttle at 100% (Mbps, 0=Cap)</span>
+                  <input
+                    type="number"
+                    value={editingPlan.throttleOnQuotaMbps ?? 0}
+                    onChange={(e) =>
+                      setEditingPlan({ ...editingPlan, throttleOnQuotaMbps: Number(e.target.value) })
+                    }
+                    className="w-full bg-[#0B0D10] border border-zinc-800 rounded-lg px-3 py-2 font-mono text-white"
+                  />
+                </label>
+                <label className="space-y-1">
                   <span className="text-xs text-zinc-400">Max Devices</span>
                   <input
                     type="number"
@@ -643,6 +671,17 @@ export const PlansAndTiersSection: React.FC<PlansAndTiersSectionProps> = ({
                     className="accent-[#F97316]"
                   />
                   Unlimited Data Quota
+                </label>
+                <label className="inline-flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(editingPlan.rolloverEnabled)}
+                    onChange={(e) =>
+                      setEditingPlan({ ...editingPlan, rolloverEnabled: e.target.checked })
+                    }
+                    className="accent-[#F97316]"
+                  />
+                  Enable Data Rollover
                 </label>
                 <label className="inline-flex items-center gap-2 cursor-pointer">
                   <input

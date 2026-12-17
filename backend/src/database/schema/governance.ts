@@ -88,6 +88,12 @@ export const vpnSettings = pgTable('vpn_settings', {
   healthCheckTimeoutMs: integer('health_check_timeout_ms').notNull().default(3000),
   retryBackoffCsv: text('retry_backoff_csv').notNull().default('1000,2000,4000,8000'),
   allowAltUdp443: boolean('allow_alt_udp_443').notNull().default(true),
+  endpointSelectionPolicy: text('endpoint_selection_policy').notNull().default('lowest_latency'),
+  autoFailoverEnabled: boolean('auto_failover_enabled').notNull().default(true),
+  connectionTimeoutMs: integer('connection_timeout_ms').notNull().default(8000),
+  maxReconnectAttempts: integer('max_reconnect_attempts').notNull().default(5),
+  networkChangeDetection: boolean('network_change_detection').notNull().default(true),
+  udpConnectivityCheck: boolean('udp_connectivity_check').notNull().default(true),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });
 
@@ -116,6 +122,13 @@ export const dataPolicies = pgTable('data_policies', {
   id: text('id').primaryKey().default('default'),
   freeTierBandwidthMbps: integer('free_tier_bandwidth_mbps').notNull().default(20),
   freeTierMonthlyQuotaGb: integer('free_tier_monthly_quota_gb').notNull().default(5),
+  defaultPackageQuotaGb: integer('default_package_quota_gb').notNull().default(500),
+  usageWarningThresholdsCsv: text('usage_warning_thresholds_csv').notNull().default('75,90,100'),
+  fairUseDailyCapGb: integer('fair_use_daily_cap_gb').notNull().default(50),
+  throttleSpeedMbps: integer('throttle_speed_mbps').notNull().default(2),
+  defaultRolloverEnabled: boolean('default_rollover_enabled').notNull().default(false),
+  usageResetPeriod: text('usage_reset_period').notNull().default('billing_cycle'),
+  extraDataEnabled: boolean('extra_data_enabled').notNull().default(true),
   defaultWarningBudgetMb: integer('default_warning_budget_mb').notNull().default(50),
   defaultSpeedtestCapKb: integer('default_speedtest_cap_kb').notNull().default(1024),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
@@ -158,3 +171,26 @@ export const apiRateLimits = pgTable(
   },
   (t) => [index('idx_api_rate_limits_reset').on(t.windowResetAt)],
 );
+
+export const runtimePlatformConfigs = pgTable('runtime_platform_configs', {
+  id: text('id').primaryKey().default('default'),
+  appUrl: text('app_url').notNull().default('https://quickconnectcm.online'),
+  apiDomain: text('api_domain').notNull().default('https://quickconnectcm.online/api'),
+  secondaryAppUrl: text('secondary_app_url')
+    .notNull()
+    .default('https://quick-connect-cm-bmqv.vercel.app'),
+  secondaryApiDomain: text('secondary_api_domain')
+    .notNull()
+    .default('https://quick-connect-cm-bmqv.vercel.app/api'),
+  androidPackageName: text('android_package_name').notNull().default('com.quickconnect.cm'),
+  androidSha256CertFingerprint: text('android_sha256_cert_fingerprint').notNull().default(''),
+  databaseUrlEncrypted: text('database_url_encrypted').notNull().default(''),
+  databaseUrlUnpooledEncrypted: text('database_url_unpooled_encrypted').notNull().default(''),
+  jwtAccessSecretEncrypted: text('jwt_access_secret_encrypted').notNull().default(''),
+  jwtRefreshSecretEncrypted: text('jwt_refresh_secret_encrypted').notNull().default(''),
+  passwordResetSecretEncrypted: text('password_reset_secret_encrypted').notNull().default(''),
+  wgAgentSharedSecretEncrypted: text('wg_agent_shared_secret_encrypted').notNull().default(''),
+  updatedByUserId: uuid('updated_by_user_id').references(() => users.id, { onDelete: 'set null' }),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+

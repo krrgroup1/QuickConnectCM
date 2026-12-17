@@ -309,9 +309,291 @@ test('RBAC guards reject unauthenticated, subscriber, and non-super-admin access
 
     const meUnauth = await fetch(`${baseUrl}/api/v1/billing/me`);
     assert.equal(meUnauth.status, 401);
+
+    const cmsUsageAdminRoutes: Array<{ method: 'GET' | 'PUT' | 'POST'; path: string }> = [
+      { method: 'GET', path: '/api/v1/admin/cms' },
+      { method: 'PUT', path: '/api/v1/admin/cms' },
+      { method: 'POST', path: '/api/v1/admin/articles' },
+      { method: 'GET', path: '/api/v1/admin/usage/overview' },
+      { method: 'POST', path: '/api/v1/admin/usage/user_test/grant-addon' },
+      { method: 'POST', path: '/api/v1/admin/usage/user_test/reset' },
+      { method: 'PUT', path: '/api/v1/admin/usage/user_test/policy' },
+      { method: 'POST', path: '/api/v1/admin/addons' },
+    ];
+
+    for (const route of cmsUsageAdminRoutes) {
+      const unauthRes = await fetch(`${baseUrl}${route.path}`, { method: route.method });
+      assert.equal(unauthRes.status, 401, `${route.method} ${route.path} should require auth`);
+
+      const subRes = await fetch(`${baseUrl}${route.path}`, {
+        method: route.method,
+        headers: { Authorization: `Bearer ${subscriberToken}` },
+      });
+      assert.equal(subRes.status, 403, `${route.method} ${route.path} should reject subscriber`);
+
+      if (route.method !== 'GET') {
+        const opRes = await fetch(`${baseUrl}${route.path}`, {
+          method: route.method,
+          headers: { Authorization: `Bearer ${operatorAdminToken}` },
+        });
+        assert.equal(opRes.status, 403, `${route.method} ${route.path} should reject non-super admin`);
+      }
+    }
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
+
+test('usageService computes 500 GB + bonus + rollover allowances and hard_cap / throttle / unlimited states', async () => {
+  const { computeUsageSummary } = await import('../src/services/usageService.js');
+  const gb = 1024 * 1024 * 1024;
+
+  const summary = computeUsageSummary({
+    dataQuotaGb: 500,
+    bonusDataGb: 25,
+    rolloverBytes: 10 * gb,
+    usedBytesTotal: 130 * gb,
+    usedBytesUpload: 30 * gb,
+    usedBytesDownload: 100 * gb,
+    unlimitedData: false,
+    throttled: false,
+    throttleLimitMbps: 0,
+    quotaEnforcementMode: 'hard_cap',
+    lastSyncedAt: null,
+  });
+
+  assert.equal(summary.allowanceGb, 525);
+  assert.equal(summary.rolloverGb, 10);
+  assert.equal(summary.usedGb, 130);
+  assert.equal(summary.remainingGb, 405);
+  assert.equal(summary.quotaExceeded, false);
+
+  const hardCapReached = computeUsageSummary({
+    dataQuotaGb: 500,
+    bonusDataGb: 0,
+    rolloverBytes: 0,
+    usedBytesTotal: 500 * gb,
+    usedBytesUpload: 100 * gb,
+    usedBytesDownload: 400 * gb,
+    unlimitedData: false,
+    throttled: false,
+    throttleLimitMbps: 0,
+    quotaEnforcementMode: 'hard_cap',
+    lastSyncedAt: null,
+  });
+  assert.equal(hardCapReached.quotaExceeded, true);
+  assert.equal(hardCapReached.percentUsed, 100);
+  assert.equal(hardCapReached.remainingGb, 0);
+  assert.equal(hardCapReached.quotaEnforcementMode, 'hard_cap');
+
+  const throttled = computeUsageSummary({
+    dataQuotaGb: 500,
+    bonusDataGb: 0,
+    rolloverBytes: 0,
+    usedBytesTotal: 510 * gb,
+    usedBytesUpload: 110 * gb,
+    usedBytesDownload: 400 * gb,
+    unlimitedData: false,
+    throttled: true,
+    throttleLimitMbps: 4,
+    quotaEnforcementMode: 'throttle',
+    lastSyncedAt: null,
+  });
+  assert.equal(throttled.quotaExceeded, true);
+  assert.equal(throttled.throttled, true);
+  assert.equal(throttled.throttleLimitMbps, 4);
+
+  const unlimited = computeUsageSummary({
+    dataQuotaGb: 0,
+    bonusDataGb: 0,
+    rolloverBytes: 0,
+    usedBytesTotal: 900 * gb,
+    usedBytesUpload: 200 * gb,
+    usedBytesDownload: 700 * gb,
+    unlimitedData: true,
+    throttled: false,
+    throttleLimitMbps: 0,
+    quotaEnforcementMode: 'notify_only',
+    lastSyncedAt: null,
+  });
+  assert.equal(unlimited.unlimitedData, true);
+  assert.equal(unlimited.quotaExceeded, false);
+});
+
+test('Drizzle migration 0002, CMS 10-article seed defaults, and dynamic XML sitemap/robots builders work', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const { DEFAULT_BLOG_ARTICLES, DEFAULT_POLICIES } = await import(
+    '../src/database/cmsSeedDefaults.js'
+  );
+  const { buildDynamicSitemapXml, buildDynamicRobotsTxt } = await import(
+    '../src/routes/cmsAndUsageRoutes.js'
+  );
+
+  const mig2Path = path.resolve('backend/src/database/migrations/0002_jazzy_lethal_legion.sql');
+  assert.equal(fs.existsSync(mig2Path), true);
+  const mig2Sql = fs.readFileSync(mig2Path, 'utf8');
+  for (const tbl of ['site_configs', 'blog_articles', 'contact_messages', 'data_addon_packages']) {
+    assert.ok(mig2Sql.includes(`"${tbl}"`), `Migration 0002 should contain ${tbl}`);
+  }
+
+  assert.equal(DEFAULT_BLOG_ARTICLES.length >= 10, true, 'Must include at least 10 educational articles');
+  assert.match(DEFAULT_POLICIES.termsBody, /convert a 50 MB operator bundle into 500 GB/i);
+
+  let selectCall = 0;
+  const mockDb = {
+    select: () => ({
+      from: () => ({
+        where: () => {
+          selectCall += 1;
+          if (selectCall % 2 === 1) {
+            return {
+              limit: async () => [
+                {
+                  sitemapEnabled: true,
+                  seoCanonicalBaseUrl: 'https://quickconnectcm.online',
+                  robotsTxtContent:
+                    'User-agent: *\nAllow: /\nDisallow: /api/v1/admin/\nSitemap: https://quickconnectcm.online/sitemap.xml\n',
+                },
+              ],
+            };
+          }
+          return {
+            orderBy: async () =>
+              DEFAULT_BLOG_ARTICLES.map((a) => ({ slug: a.slug, updatedAt: new Date() })),
+          };
+        },
+      }),
+    }),
+  };
+
+  const xml = await buildDynamicSitemapXml(mockDb as never);
+  assert.match(xml, /<urlset xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9">/);
+  assert.match(xml, /<loc>https:\/\/quickconnectcm\.online\/<\/loc>/);
+  assert.match(xml, /<loc>https:\/\/quickconnectcm\.online\/blog\/what-is-a-vpn-and-how-does-it-work<\/loc>/);
+
+  const robots = await buildDynamicRobotsTxt(mockDb as never);
+  assert.match(robots, /Sitemap: https:\/\/quickconnectcm\.online\/sitemap\.xml/);
+  assert.match(robots, /Disallow: \/api\/v1\/admin\//);
+});
+
+test('supports dual primary domains (quickconnectcm.online & quick-connect-cm-bmqv.vercel.app), runtime sealing, masking, and Super Admin RBAC', async () => {
+  const {
+    generateRandomHexSecret64,
+    maskPostgresUrl,
+    maskSecretValue,
+    parseAndroidFingerprints,
+    sealRuntimeSecret,
+    unsealRuntimeSecret,
+    validateHttpsBaseUrl,
+    validatePostgresUrl,
+  } = await import('../src/services/runtimeConfigService.js');
+
+  const generated = generateRandomHexSecret64();
+  assert.equal(generated.length, 64);
+  assert.match(generated, /^[0-9a-f]{64}$/);
+
+  const sealed = sealRuntimeSecret(generated);
+  assert.ok(sealed.startsWith('v1:'));
+  assert.equal(unsealRuntimeSecret(sealed), generated);
+
+  const maskedSecret = maskSecretValue(generated);
+  assert.ok(!maskedSecret.includes(generated));
+  assert.match(maskedSecret, /••••••/);
+  assert.match(maskedSecret, /\(64 chars\)/);
+
+  const maskedDb = maskPostgresUrl(
+    'postgresql://neon_user:super_secret_pw@ep-calm-rain-123.us-east-2.aws.neon.tech/neondb?sslmode=require',
+  );
+  assert.ok(!maskedDb.includes('super_secret_pw'));
+  assert.ok(!maskedDb.includes('neon_user'));
+  assert.match(maskedDb, /ep-calm-rain-123/);
+
+  assert.equal(validateHttpsBaseUrl('https://quick-connect-cm-bmqv.vercel.app/', 'APP_URL'), 'https://quick-connect-cm-bmqv.vercel.app');
+  assert.throws(() => validateHttpsBaseUrl('http://quickconnectcm.online', 'APP_URL'));
+  assert.throws(() => validatePostgresUrl('mysql://bad-host/db', 'DATABASE_URL'));
+  assert.deepEqual(
+    parseAndroidFingerprints(
+      '14:6d:e9:83:c5:73:06:50:d8:ee:b9:95:2f:34:fc:64:16:a0:83:42:e6:1d:be:a8:8a:04:96:b2:3f:cf:44:e5',
+    ),
+    ['14:6D:E9:83:C5:73:06:50:D8:EE:B9:95:2F:34:FC:64:16:A0:83:42:E6:1D:BE:A8:8A:04:96:B2:3F:CF:44:E5'],
+  );
+
+  const { default: app } = await import('../../api/index.js');
+  const http = await import('node:http');
+  const server = http.createServer(app);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+
+  try {
+    const address = server.address();
+    assert.ok(address && typeof address === 'object');
+    const baseUrl = `http://127.0.0.1:${address.port}`;
+
+    // Dual-domain CORS & /api host resolution for quick-connect-cm-bmqv.vercel.app
+    const vercelApiRes = await fetch(`${baseUrl}/api`, {
+      headers: {
+        Origin: 'https://quick-connect-cm-bmqv.vercel.app',
+        'X-Forwarded-Host': 'quick-connect-cm-bmqv.vercel.app',
+      },
+    });
+    assert.equal(vercelApiRes.status, 200);
+    assert.equal(
+      vercelApiRes.headers.get('access-control-allow-origin'),
+      'https://quick-connect-cm-bmqv.vercel.app',
+    );
+    const vercelApiJson = (await vercelApiRes.json()) as {
+      frontend: string;
+      apiBase: string;
+      appUrl: string;
+      secondaryAppUrl: string;
+      supportedDomains: string[];
+    };
+    assert.equal(vercelApiJson.frontend, 'https://quick-connect-cm-bmqv.vercel.app');
+    assert.equal(vercelApiJson.apiBase, 'https://quick-connect-cm-bmqv.vercel.app/api');
+    assert.ok(vercelApiJson.supportedDomains.includes('https://quickconnectcm.online'));
+    assert.ok(vercelApiJson.supportedDomains.includes('https://quick-connect-cm-bmqv.vercel.app'));
+
+    // RBAC protection on Super Admin runtime-config endpoints
+    const subscriberToken = signAccessToken({
+      sub: '00000000-0000-0000-0000-000000000099',
+      email: 'subscriber@quickconnectcm.online',
+      role: 'subscriber',
+    });
+    const operatorAdminToken = signAccessToken({
+      sub: '00000000-0000-0000-0000-000000000088',
+      email: 'operator@quickconnectcm.online',
+      role: 'admin',
+    });
+
+    const runtimeRoutes: Array<{ method: 'GET' | 'PUT' | 'POST'; path: string }> = [
+      { method: 'GET', path: '/api/v1/admin/runtime-config' },
+      { method: 'PUT', path: '/api/v1/admin/runtime-config' },
+      { method: 'POST', path: '/api/v1/admin/runtime-config/rotate-secret' },
+      { method: 'POST', path: '/api/v1/admin/runtime-config/test-db' },
+    ];
+
+    for (const route of runtimeRoutes) {
+      const unauth = await fetch(`${baseUrl}${route.path}`, { method: route.method });
+      assert.equal(unauth.status, 401);
+
+      const sub = await fetch(`${baseUrl}${route.path}`, {
+        method: route.method,
+        headers: { Authorization: `Bearer ${subscriberToken}` },
+      });
+      assert.equal(sub.status, 403);
+
+      const op = await fetch(`${baseUrl}${route.path}`, {
+        method: route.method,
+        headers: { Authorization: `Bearer ${operatorAdminToken}` },
+      });
+      assert.equal(op.status, 403);
+    }
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+
+
 
 

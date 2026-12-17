@@ -15,6 +15,14 @@
       "destination": "/api/index.ts"
     },
     {
+      "source": "/sitemap.xml",
+      "destination": "/api/index.ts"
+    },
+    {
+      "source": "/robots.txt",
+      "destination": "/api/index.ts"
+    },
+    {
       "source": "/api",
       "destination": "/api/index.ts"
     },
@@ -23,7 +31,7 @@
       "destination": "/api/index.ts"
     },
     {
-      "source": "/((?!api|assets/|src/|\\.well-known/|manifest\\.webmanifest|sw\\.js|workbox-|pwa-|screenshot-|apple-touch-icon\\.png|favicon\\.ico|icon\\.svg).*)",
+      "source": "/((?!api|assets/|src/|\\.well-known/|sitemap\\.xml|robots\\.txt|manifest\\.webmanifest|sw\\.js|workbox-|pwa-|screenshot-|apple-touch-icon\\.png|favicon\\.ico|icon\\.svg).*)",
       "destination": "/index.html"
     }
   ]

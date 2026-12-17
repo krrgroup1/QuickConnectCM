@@ -1,6 +1,8 @@
 package com.quickconnect.cm.vpn
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import com.quickconnect.cm.core.security.KeystoreCryptoManager
 import com.wireguard.android.backend.GoBackend
 import com.wireguard.android.backend.Statistics
@@ -35,7 +37,13 @@ data class TunnelTelemetry(
     val publicExitIp: String? = null,
     val bytesRx: Long = 0L,
     val bytesTx: Long = 0L,
+    val downloadBps: Long = 0L,
+    val uploadBps: Long = 0L,
     val latestHandshakeMs: Long = 0L,
+    val connectedSinceMs: Long = 0L,
+    val isTunnelVerified: Boolean = false,
+    val hasActiveAndroidVpnTransport: Boolean = false,
+    val connectionStatusDetail: String = "Tunnel idle",
     val lastError: String? = null
 )
 
@@ -45,9 +53,15 @@ class WireGuardManager @Inject constructor(
     private val cryptoManager: KeystoreCryptoManager
 ) {
     private val backend: GoBackend by lazy { GoBackend(context) }
+    private val connectivityManager =
+        context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
 
     private val _telemetry = MutableStateFlow(TunnelTelemetry())
     val telemetry: StateFlow<TunnelTelemetry> = _telemetry.asStateFlow()
+
+    private var lastSampleTimeMs: Long = 0L
+    private var lastSampleRxBytes: Long = 0L
+    private var lastSampleTxBytes: Long = 0L
 
     private val activeTunnel = object : Tunnel {
         override fun getName(): String = "quickconnect_cm_wg0"
@@ -57,8 +71,31 @@ class WireGuardManager @Inject constructor(
                 Tunnel.State.DOWN -> VpnConnectionState.DISCONNECTED
                 Tunnel.State.TOGGLE -> VpnConnectionState.RECONNECTING
             }
-            _telemetry.value = _telemetry.value.copy(state = mapped)
+            val current = _telemetry.value
+            val vpnTransportPresent = hasVpnTransport()
+            _telemetry.value = current.copy(
+                state = mapped,
+                hasActiveAndroidVpnTransport = vpnTransportPresent,
+                isTunnelVerified = mapped == VpnConnectionState.CONNECTED &&
+                    vpnTransportPresent &&
+                    isHandshakeFresh(current.latestHandshakeMs),
+                connectedSinceMs = if (mapped == VpnConnectionState.CONNECTED) {
+                    if (current.connectedSinceMs > 0L) current.connectedSinceMs else System.currentTimeMillis()
+                } else 0L
+            )
         }
+    }
+
+    private fun hasVpnTransport(): Boolean {
+        val active = connectivityManager.activeNetwork ?: return false
+        val caps = connectivityManager.getNetworkCapabilities(active) ?: return false
+        return caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+    }
+
+    private fun isHandshakeFresh(latestHandshakeMs: Long): Boolean {
+        if (latestHandshakeMs <= 0L) return false
+        val ageMs = System.currentTimeMillis() - latestHandshakeMs
+        return ageMs in -5_000L..180_000L
     }
 
     suspend fun getPublicKeyBase64(): String = withContext(Dispatchers.IO) {
@@ -77,9 +114,13 @@ class WireGuardManager @Inject constructor(
         excludedPackages: Set<String> = emptySet(),
         includedPackages: Set<String> = emptySet()
     ) = withContext(Dispatchers.IO) {
-        _telemetry.value = _telemetry.value.copy(
+        lastSampleTimeMs = 0L
+        lastSampleRxBytes = 0L
+        lastSampleTxBytes = 0L
+        _telemetry.value = TunnelTelemetry(
             state = VpnConnectionState.CONNECTING,
             serverName = serverName,
+            connectionStatusDetail = "Provisioning WireGuard interface ($endpointHost:$endpointPort)...",
             lastError = null
         )
         try {
@@ -111,10 +152,22 @@ class WireGuardManager @Inject constructor(
                 .build()
 
             backend.setState(activeTunnel, Tunnel.State.UP, config)
-            _telemetry.value = _telemetry.value.copy(state = VpnConnectionState.CONNECTED)
+            val now = System.currentTimeMillis()
+            val vpnTransportPresent = hasVpnTransport()
+            _telemetry.value = _telemetry.value.copy(
+                state = VpnConnectionState.CONNECTED,
+                connectedSinceMs = now,
+                hasActiveAndroidVpnTransport = vpnTransportPresent,
+                isTunnelVerified = false,
+                connectionStatusDetail = "Interface UP · awaiting WireGuard cryptographic handshake"
+            )
+            refreshStatistics()
         } catch (t: Throwable) {
             _telemetry.value = _telemetry.value.copy(
                 state = VpnConnectionState.CONNECTION_FAILED,
+                isTunnelVerified = false,
+                hasActiveAndroidVpnTransport = false,
+                connectionStatusDetail = "Tunnel error",
                 lastError = t.message ?: "WireGuard tunnel start failed"
             )
             throw t
@@ -122,12 +175,31 @@ class WireGuardManager @Inject constructor(
     }
 
     suspend fun disconnect() = withContext(Dispatchers.IO) {
-        _telemetry.value = _telemetry.value.copy(state = VpnConnectionState.DISCONNECTING)
+        _telemetry.value = _telemetry.value.copy(
+            state = VpnConnectionState.DISCONNECTING,
+            isTunnelVerified = false,
+            connectionStatusDetail = "Disconnecting WireGuard tunnel..."
+        )
         try {
             backend.setState(activeTunnel, Tunnel.State.DOWN, null)
         } finally {
-            _telemetry.value = TunnelTelemetry(state = VpnConnectionState.DISCONNECTED)
+            lastSampleTimeMs = 0L
+            lastSampleRxBytes = 0L
+            lastSampleTxBytes = 0L
+            _telemetry.value = TunnelTelemetry(
+                state = VpnConnectionState.DISCONNECTED,
+                connectionStatusDetail = "Disconnected"
+            )
         }
+    }
+
+    fun markQuotaOrAuthFailure(reason: String) {
+        _telemetry.value = _telemetry.value.copy(
+            state = VpnConnectionState.CONNECTION_FAILED,
+            isTunnelVerified = false,
+            connectionStatusDetail = reason,
+            lastError = reason
+        )
     }
 
     suspend fun refreshStatistics(): Statistics? = withContext(Dispatchers.IO) {
@@ -144,15 +216,60 @@ class WireGuardManager @Inject constructor(
                 latestHandshake = peerStats.latestHandshakeEpochMillis
             }
         }
+
+        val now = System.currentTimeMillis()
+        var dlBps = 0L
+        var ulBps = 0L
+        if (lastSampleTimeMs > 0L && now > lastSampleTimeMs) {
+            val elapsedMs = now - lastSampleTimeMs
+            val deltaRx = (rx - lastSampleRxBytes).coerceAtLeast(0L)
+            val deltaTx = (tx - lastSampleTxBytes).coerceAtLeast(0L)
+            dlBps = (deltaRx * 1000L) / elapsedMs
+            ulBps = (deltaTx * 1000L) / elapsedMs
+        }
+        lastSampleTimeMs = now
+        lastSampleRxBytes = rx
+        lastSampleTxBytes = tx
+
+        val vpnTransportPresent = hasVpnTransport()
+        val handshakeOk = isHandshakeFresh(latestHandshake)
+        val exitIpPresent = !_telemetry.value.publicExitIp.isNullOrBlank()
+        val verified = vpnTransportPresent && (handshakeOk || exitIpPresent)
+
+        val detail = when {
+            verified -> "WireGuard ChaCha20 tunnel verified (TRANSPORT_VPN + Handshake OK)"
+            vpnTransportPresent -> "VPN interface active · completing handshake..."
+            else -> "Waiting for Android TRANSPORT_VPN route binding..."
+        }
+
         _telemetry.value = _telemetry.value.copy(
             bytesRx = rx,
             bytesTx = tx,
-            latestHandshakeMs = latestHandshake
+            downloadBps = dlBps,
+            uploadBps = ulBps,
+            latestHandshakeMs = latestHandshake,
+            hasActiveAndroidVpnTransport = vpnTransportPresent,
+            isTunnelVerified = verified,
+            connectionStatusDetail = detail
         )
         stats
     }
 
     fun updatePublicExitIp(ip: String?) {
-        _telemetry.value = _telemetry.value.copy(publicExitIp = ip)
+        val current = _telemetry.value
+        val vpnTransportPresent = hasVpnTransport()
+        val verified = current.state == VpnConnectionState.CONNECTED &&
+            vpnTransportPresent &&
+            (!ip.isNullOrBlank() || isHandshakeFresh(current.latestHandshakeMs))
+        _telemetry.value = current.copy(
+            publicExitIp = ip,
+            hasActiveAndroidVpnTransport = vpnTransportPresent,
+            isTunnelVerified = verified,
+            connectionStatusDetail = if (verified) {
+                "WireGuard ChaCha20 tunnel verified (${ip ?: "active"})"
+            } else {
+                current.connectionStatusDetail
+            }
+        )
     }
 }

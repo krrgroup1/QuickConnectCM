@@ -1,12 +1,14 @@
 import React, { useMemo, useState } from 'react';
 import { UserCheck, UserX } from 'lucide-react';
 import { updateUserAccountStatus } from '../lib/apiClient';
+import { DataAllowanceAdminSection } from './billing/DataAllowanceAdminSection';
 import { PlansAndTiersSection } from './billing/PlansAndTiersSection';
 import { TrialAndPaymentsConfigSection } from './billing/TrialAndPaymentsConfigSection';
 import { VerificationAndLifecycleSection } from './billing/VerificationAndLifecycleSection';
 import type {
   ActiveSubscriptionRow,
   AdminUserRow,
+  GlobalSettingsBundle,
   PaymentMethodRow,
   PaymentProviderRow,
   PaymentRecord,
@@ -29,12 +31,14 @@ interface UsersAndBillingPanelProps {
   providers: PaymentProviderRow[];
   activeSubscriptions: ActiveSubscriptionRow[];
   trials: TrialRow[];
+  settings?: GlobalSettingsBundle;
   onRefresh: () => Promise<void>;
 }
 
 type BillingSection =
   | 'verification'
   | 'plans'
+  | 'usage'
   | 'trials'
   | 'payment_methods'
   | 'subscriptions'
@@ -52,6 +56,7 @@ export const UsersAndBillingPanel: React.FC<UsersAndBillingPanelProps> = ({
   paymentMethods,
   activeSubscriptions,
   trials,
+  settings,
   onRefresh,
 }) => {
   const pendingCount = paymentSubmissions.filter(
@@ -135,6 +140,7 @@ export const UsersAndBillingPanel: React.FC<UsersAndBillingPanelProps> = ({
             [
               ['verification', `Verification Queue${pendingCount > 0 ? ` (${pendingCount})` : ''}`],
               ['plans', 'Plans & Tiers'],
+              ['usage', '500 GB & Data Usage'],
               ['trials', '7-Day Free Trial'],
               ['payment_methods', 'Payment Methods & FX'],
               ['subscriptions', 'Subscriptions'],
@@ -168,6 +174,21 @@ export const UsersAndBillingPanel: React.FC<UsersAndBillingPanelProps> = ({
           plans={plans}
           tiers={tiers}
           locations={locations}
+          isSuperAdmin={isSuperAdmin}
+          onRefresh={onRefresh}
+        />
+      )}
+
+      {section === 'usage' && (
+        <DataAllowanceAdminSection
+          settings={
+            settings || {
+              app: null,
+              vpn: null,
+              dns: null,
+              dataPolicies: null,
+            }
+          }
           isSuperAdmin={isSuperAdmin}
           onRefresh={onRefresh}
         />
