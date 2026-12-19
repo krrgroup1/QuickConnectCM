@@ -91,7 +91,8 @@ data class DevicesListResponse(val devices: List<DeviceDto>)
 data class PeerAllocationRequest(
     val serverId: String,
     val deviceFingerprint: String,
-    val clientPublicKey: String
+    val clientPublicKey: String,
+    val dataSaverEnabled: Boolean = true
 )
 
 @Serializable
@@ -110,6 +111,8 @@ data class PeerAllocationResponse(
     val assignedIp: String,
     val vpsAgentSynced: Boolean = false,
     val vpsAgentMessage: String? = null,
+    val dataSaverApplied: Boolean = false,
+    val adblockDnsApplied: Boolean = false,
     val server: PeerServerInfo,
     val tunnelConfig: String
 )
@@ -254,21 +257,39 @@ data class VpnSettingsDto(
     val connectionTimeoutMs: Int = 12000,
     val maxReconnectAttempts: Int = 5,
     val networkChangeDetection: Boolean = true,
-    val udpConnectivityCheck: Boolean = true
+    val udpConnectivityCheck: Boolean = true,
+    val dataSaverDefaultEnabled: Boolean = true,
+    val saverKeepaliveSeconds: Int = 60,
+    val saverMtu: Int = 1280
 )
 
 @Serializable
 data class DnsSettingsDto(
     val primaryDns: String = "1.1.1.1",
     val secondaryDns: String = "9.9.9.9",
-    val dohEnabled: Boolean = true
+    val dohEnabled: Boolean = true,
+    val blockAdsTrackersEnabled: Boolean = true,
+    val adblockDnsPrimary: String = "94.140.14.14",
+    val adblockDnsSecondary: String = "94.140.15.15"
+)
+
+@Serializable
+data class CarrierSettingDto(
+    val id: String,
+    val carrierName: String,
+    val mccMnc: String? = null,
+    val recommendedMtu: Int = 1280,
+    val keepaliveSeconds: Int = 25,
+    val apnHint: String? = null,
+    val enabled: Boolean = true
 )
 
 @Serializable
 data class AppConfigResponse(
     val appSettings: AppSettingsDto? = null,
     val vpnSettings: VpnSettingsDto? = null,
-    val dnsSettings: DnsSettingsDto? = null
+    val dnsSettings: DnsSettingsDto? = null,
+    val carriers: List<CarrierSettingDto> = emptyList()
 )
 
 @Serializable

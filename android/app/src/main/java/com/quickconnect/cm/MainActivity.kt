@@ -1,6 +1,7 @@
 package com.quickconnect.cm
 
 import android.app.Application
+import android.content.Intent
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
@@ -109,6 +110,46 @@ class MainActivity : ComponentActivity() {
 
                     var selectedServer by remember { mutableStateOf<ServerItemDto?>(null) }
                     val servers = remember { mutableStateListOf<ServerItemDto>() }
+                    val carriers = remember { mutableStateListOf<CarrierSettingDto>() }
+                    var selectedCarrier by remember { mutableStateOf<CarrierSettingDto?>(null) }
+                    var observedIp by remember { mutableStateOf<String?>(null) }
+                    var primaryDns by remember { mutableStateOf("1.1.1.1") }
+                    var secondaryDns by remember { mutableStateOf("9.9.9.9") }
+                    var adblockDnsPrimary by remember { mutableStateOf("94.140.14.14") }
+                    val prefs = remember {
+                        this@MainActivity.getSharedPreferences("qc_vpn_prefs", MODE_PRIVATE)
+                    }
+                    var dataSaverEnabled by remember {
+                        mutableStateOf(prefs.getBoolean("data_saver_enabled", true))
+                    }
+                    var blockAdsTrackers by remember {
+                        mutableStateOf(prefs.getBoolean("block_ads_trackers", true))
+                    }
+                    var saverKeepaliveSeconds by remember { mutableStateOf(60) }
+                    var saverMtu by remember { mutableStateOf(1280) }
+                    val excludedPackages = remember {
+                        mutableStateListOf<String>().apply {
+                            addAll(prefs.getStringSet("split_excluded_pkgs", emptySet()) ?: emptySet())
+                        }
+                    }
+                    val installedApps = remember {
+                        runCatching {
+                            val pm = this@MainActivity.packageManager
+                            val launchIntent = Intent(Intent.ACTION_MAIN, null).apply {
+                                addCategory(Intent.CATEGORY_LAUNCHER)
+                            }
+                            pm.queryIntentActivities(launchIntent, 0)
+                                .mapNotNull { info ->
+                                    val pkg = info.activityInfo?.packageName ?: return@mapNotNull null
+                                    if (pkg == this@MainActivity.packageName) return@mapNotNull null
+                                    val label = info.loadLabel(pm).toString()
+                                    pkg to label
+                                }
+                                .distinctBy { it.first }
+                                .sortedBy { it.second.lowercase() }
+                        }.getOrDefault(emptyList())
+                    }
+                    var deviceFingerprint by remember { mutableStateOf<String?>(null) }
                     val latencies = remember { mutableStateMapOf<String, Int>() }
                     var trialStatus by remember { mutableStateOf<TrialStatusDto?>(null) }
                     var billingMe by remember { mutableStateOf<BillingMeResponse?>(null) }
@@ -119,6 +160,34 @@ class MainActivity : ComponentActivity() {
 
                     var showAuthDialog by remember { mutableStateOf(false) }
                     var showPlansDialog by remember { mutableStateOf(false) }
+
+                    suspend fun loadLiveAppConfig() {
+                        runCatching { apiService.getAppConfig() }.onSuccess { cfg ->
+                            carriers.clear()
+                            carriers.addAll(cfg.carriers.filter { it.enabled })
+                            if (selectedCarrier == null) {
+                                selectedCarrier = carriers.firstOrNull()
+                            }
+                            cfg.dnsSettings?.let { dns ->
+                                primaryDns = dns.primaryDns
+                                secondaryDns = dns.secondaryDns
+                                adblockDnsPrimary = dns.adblockDnsPrimary
+                                if (!prefs.contains("block_ads_trackers")) {
+                                    blockAdsTrackers = dns.blockAdsTrackersEnabled
+                                }
+                            }
+                            cfg.vpnSettings?.let { vpn ->
+                                saverKeepaliveSeconds = vpn.saverKeepaliveSeconds.coerceIn(0, 300)
+                                saverMtu = vpn.saverMtu.coerceIn(1180, 1420)
+                                if (!prefs.contains("data_saver_enabled")) {
+                                    dataSaverEnabled = vpn.dataSaverDefaultEnabled
+                                }
+                            }
+                        }
+                        runCatching { apiService.checkPublicIp() }.onSuccess { ip ->
+                            observedIp = ip.observedIp
+                        }
+                    }
 
                     suspend fun refreshUserWorkspace(token: String) {
                         val bearer = "Bearer $token"
@@ -145,7 +214,9 @@ class MainActivity : ComponentActivity() {
 
                     LaunchedEffect(Unit) {
                         networkMonitor.start()
+                        deviceFingerprint = cryptoManager.getOrCreateDeviceFingerprint()
                         tunnelController.refreshRemoteVpnPolicies()
+                        loadLiveAppConfig()
                         val storedAccess = cryptoManager.getAccessToken()
                         val storedRefresh = cryptoManager.getRefreshToken()
                         val email = cryptoManager.getSavedEmail()
@@ -171,11 +242,51 @@ class MainActivity : ComponentActivity() {
                                 telemetry = telemetry,
                                 networkProfile = networkProfile,
                                 selectedServer = selectedServer,
+                                carriers = carriers,
+                                selectedCarrier = selectedCarrier,
+                                observedIp = observedIp,
+                                primaryDns = primaryDns,
+                                secondaryDns = secondaryDns,
+                                adblockDnsPrimary = adblockDnsPrimary,
+                                dataSaverEnabled = dataSaverEnabled,
+                                blockAdsTrackers = blockAdsTrackers,
+                                saverKeepaliveSeconds = saverKeepaliveSeconds,
+                                saverMtu = saverMtu,
+                                installedApps = installedApps,
+                                excludedPackages = excludedPackages.toSet(),
+                                deviceFingerprint = deviceFingerprint,
                                 trialStatus = trialStatus,
                                 billingMe = billingMe,
                                 usageSummary = cachedUsage ?: billingMe?.usageSummary,
                                 signedInEmail = signedInEmail,
                                 statusBanner = statusBanner,
+                                onSelectCarrier = { c -> selectedCarrier = c },
+                                onToggleDataSaver = { enabled ->
+                                    dataSaverEnabled = enabled
+                                    prefs.edit().putBoolean("data_saver_enabled", enabled).apply()
+                                    statusBanner = if (enabled) {
+                                        "Data Saver ON (Ad-block DNS + MTU $saverMtu + Keepalive ${if (saverKeepaliveSeconds == 0) "Off" else "${saverKeepaliveSeconds}s"}). Reconnect to apply."
+                                    } else {
+                                        "Data Saver OFF. Reconnect to apply standard profile."
+                                    }
+                                },
+                                onToggleBlockAds = { enabled ->
+                                    blockAdsTrackers = enabled
+                                    prefs.edit().putBoolean("block_ads_trackers", enabled).apply()
+                                    statusBanner = if (enabled) {
+                                        "Ad & Tracker DNS blocking enabled ($adblockDnsPrimary). Reconnect to apply."
+                                    } else {
+                                        "Standard DNS selected ($primaryDns). Reconnect to apply."
+                                    }
+                                },
+                                onToggleExcludedPackage = { pkg ->
+                                    if (excludedPackages.contains(pkg)) {
+                                        excludedPackages.remove(pkg)
+                                    } else {
+                                        excludedPackages.add(pkg)
+                                    }
+                                    prefs.edit().putStringSet("split_excluded_pkgs", excludedPackages.toSet()).apply()
+                                },
                                 onToggleConnect = {
                                     if (accessToken.isNullOrBlank()) {
                                         showAuthDialog = true
@@ -199,7 +310,10 @@ class MainActivity : ComponentActivity() {
                                                         tunnelController.connectToServer(
                                                             bearerToken = accessToken!!,
                                                             server = srv,
-                                                            fallbackServers = servers.toList()
+                                                            fallbackServers = servers.toList(),
+                                                            dataSaverEnabled = dataSaverEnabled,
+                                                            blockAdsTrackers = blockAdsTrackers,
+                                                            excludedPackages = excludedPackages.toSet()
                                                         )
                                                     }.onFailure { err ->
                                                         statusBanner = err.message ?: "Unable to connect VPN"
@@ -228,9 +342,36 @@ class MainActivity : ComponentActivity() {
                                                 latencyMs = latencies[selectedServer?.id] ?: -1
                                             )
                                         }.onSuccess {
-                                            statusBanner = "DNS & tunnel diagnostics submitted to QuickConnect CM."
+                                            statusBanner = "DNS & tunnel diagnostics submitted to QC VPN."
                                         }.onFailure { statusBanner = "Diagnostics check failed: ${it.message}" }
                                     }
+                                },
+                                onRefreshIpCheck = {
+                                    scope.launch {
+                                        runCatching { apiService.checkPublicIp() }
+                                            .onSuccess {
+                                                observedIp = it.observedIp
+                                                statusBanner = "Observed IP updated: ${it.observedIp}"
+                                            }
+                                            .onFailure { statusBanner = "IP check failed: ${it.message}" }
+                                    }
+                                },
+                                onRefreshConfig = {
+                                    scope.launch {
+                                        loadLiveAppConfig()
+                                        tunnelController.refreshRemoteVpnPolicies()
+                                        statusBanner = "QC VPN configuration refreshed from Neon."
+                                    }
+                                },
+                                onShareApp = {
+                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(
+                                            Intent.EXTRA_TEXT,
+                                            "Download QC VPN for secure WireGuard privacy: https://quickconnectcm.online"
+                                        )
+                                    }
+                                    startActivity(Intent.createChooser(shareIntent, "Share QC VPN"))
                                 },
                                 onActivateTrial = {
                                     val token = accessToken ?: return@HomeScreen
@@ -340,7 +481,7 @@ class MainActivity : ComponentActivity() {
                                         transactionReference = txRef.trim(),
                                         senderNumber = sender.trim(),
                                         paymentDate = Instant.now().toString(),
-                                        userNotes = "Submitted from QuickConnect CM Android client"
+                                        userNotes = "Submitted from QC VPN Android client"
                                     )
                                 )
                                 refreshUserWorkspace(tok)
@@ -386,9 +527,9 @@ private fun AuthAccountDialog(
             Text(
                 if (signedInEmail != null) "Account Session"
                 else when (mode) {
-                    "register" -> "Create QuickConnect Account"
+                    "register" -> "Create QC VPN Account"
                     "forgot" -> "Reset Password"
-                    else -> "Sign In to QuickConnect CM"
+                    else -> "Sign In to QC VPN"
                 },
                 fontWeight = FontWeight.Bold
             )
@@ -396,7 +537,7 @@ private fun AuthAccountDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (signedInEmail != null) {
-                    Text("Signed in as $signedInEmail", color = Color.White, fontSize = 14.sp)
+                    Text("Signed in as $signedInEmail", color = Color(0xFF0F172A), fontSize = 14.sp)
                     Text("Your WireGuard Curve25519 keys are sealed with Android Keystore AES-GCM.", fontSize = 12.sp)
                 } else {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -488,7 +629,7 @@ private fun AuthAccountDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Close", color = Color.White) }
+            TextButton(onClick = onDismiss) { Text("Close", color = Color(0xFF0F172A)) }
         }
     )
 }
@@ -544,14 +685,14 @@ private fun UpgradePlansDialog(
                             TextButton(onClick = { pickedMethod = m }) {
                                 Text(
                                     "${if (sel) "● " else "○ "}${m.name} (${m.registeredNumber})",
-                                    color = if (sel) QuickConnectOrange else Color.White,
+                                    color = if (sel) QuickConnectOrange else Color(0xFF0F172A),
                                     fontSize = 12.sp
                                 )
                             }
                         }
                         pickedMethod?.let { m ->
                             if (m.instructions.isNotBlank()) {
-                                Text(m.instructions, fontSize = 11.sp, color = Color.LightGray)
+                                Text(m.instructions, fontSize = 11.sp, color = Color(0xFF475569))
                             }
                         }
                         OutlinedTextField(
@@ -592,7 +733,7 @@ private fun UpgradePlansDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Close", color = Color.White) }
+            TextButton(onClick = onDismiss) { Text("Close", color = Color(0xFF0F172A)) }
         }
     )
 }

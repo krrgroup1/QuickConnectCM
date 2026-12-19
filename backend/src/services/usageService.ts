@@ -373,7 +373,7 @@ export async function recordIdempotentWireGuardTraffic(
               body:
                 t >= 100
                   ? `You have consumed ${summary.usedGb} GB of your ${summary.allowanceGb} GB service allowance. Upgrade or add extra data to continue at full speed.`
-                  : `You have used ${summary.usedGb} GB (${summary.percentUsed}%) of your ${summary.allowanceGb} GB QuickConnect CM service allowance.`,
+                  : `You have used ${summary.usedGb} GB (${summary.percentUsed}%) of your ${summary.allowanceGb} GB QC VPN service allowance.`,
               metadata: {
                 percentUsed: summary.percentUsed,
                 usedGb: summary.usedGb,
@@ -454,7 +454,7 @@ export async function grantUserExtraData(
       userId: params.userId,
       eventType: 'extra_data_granted',
       title: `+${params.extraGb} GB Extra VPN Data Added`,
-      body: `Your QuickConnect CM service allowance has been topped up by ${params.extraGb} GB. Reason: ${params.reason}`,
+      body: `Your QC VPN service allowance has been topped up by ${params.extraGb} GB. Reason: ${params.reason}`,
       metadata: { extraGb: params.extraGb },
     });
 

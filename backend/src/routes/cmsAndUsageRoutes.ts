@@ -126,9 +126,9 @@ const blogArticleSchema = z.object({
   excerpt: z.string().min(10).max(500),
   contentMarkdown: z.string().min(40).max(40000),
   category: z.string().min(2).max(60).default('VPN Security'),
-  authorName: z.string().min(2).max(100).default('QuickConnect CM Engineering Team'),
+  authorName: z.string().min(2).max(100).default('QC VPN Engineering Team'),
   coverImageUrl: z.string().min(1).max(300).default('/src/assets/images/article_wireguard_crypto_1797512085510.jpg'),
-  imageAltText: z.string().min(4).max(200).default('QuickConnect CM WireGuard security illustration'),
+  imageAltText: z.string().min(4).max(200).default('QC VPN WireGuard security illustration'),
   metaTitle: z.string().min(5).max(160),
   metaDescription: z.string().min(10).max(320),
   canonicalPath: z.string().min(1).max(200).optional(),
@@ -262,6 +262,9 @@ export function attachCmsAndUsageRoutes(router: express.Router): void {
             allowAltUdp443: vpnCfg[0].allowAltUdp443,
             endpointSelectionPolicy: vpnCfg[0].endpointSelectionPolicy,
             autoFailoverEnabled: vpnCfg[0].autoFailoverEnabled,
+            dataSaverDefaultEnabled: vpnCfg[0].dataSaverDefaultEnabled,
+            saverKeepaliveSeconds: vpnCfg[0].saverKeepaliveSeconds,
+            saverMtu: vpnCfg[0].saverMtu,
           }
         : null,
       onlineServers,
@@ -333,7 +336,7 @@ export function attachCmsAndUsageRoutes(router: express.Router): void {
     res.status(201).json({
       ok: true,
       id: saved.id,
-      message: 'Your inquiry has been stored in Neon and queued for the QuickConnect CM support team.',
+      message: 'Your inquiry has been stored in Neon and queued for the QC VPN support team.',
     });
   });
 
@@ -401,7 +404,7 @@ export function attachCmsAndUsageRoutes(router: express.Router): void {
     const currentEnt = await reconcileUserEntitlement(db, req.auth!.sub);
     if (currentEnt.status !== 'enabled' || (currentEnt.expiresAt && currentEnt.expiresAt.getTime() <= Date.now())) {
       res.status(403).json({
-        error: 'Your QuickConnect CM subscription has expired. All VPN activity has stopped until you renew or upgrade.',
+        error: 'Your QC VPN subscription has expired. All VPN activity has stopped until you renew or upgrade.',
         code: 'SUBSCRIPTION_EXPIRED',
       });
       return;

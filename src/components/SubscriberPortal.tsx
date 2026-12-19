@@ -13,6 +13,7 @@ import {
   RefreshCw,
   Server,
   Shield,
+  Smartphone,
   Sparkles,
   Upload,
 } from 'lucide-react';
@@ -28,6 +29,7 @@ import {
   submitManualPaymentApi,
 } from '../lib/apiClient';
 import { DeveloperApiPortal } from './DeveloperApiPortal';
+import { QcVpnDeviceApp } from './QcVpnDeviceApp';
 import { PWAInstallButton } from './PWAInstallButton';
 import type {
   AuthSessionUser,
@@ -102,7 +104,7 @@ export const SubscriberPortal: React.FC<SubscriberPortalProps> = ({ user, onLogo
   const [submitting, setSubmitting] = useState(false);
   const [addonTxRef, setAddonTxRef] = useState('');
   const [selectedAddonId, setSelectedAddonId] = useState<string | null>(null);
-  const [portalSection, setPortalSection] = useState<'vpn' | 'developer'>('vpn');
+  const [portalSection, setPortalSection] = useState<'vpn' | 'device' | 'developer'>('vpn');
   const [planCategoryFilter, setPlanCategoryFilter] = useState<
     'all' | 'vpn_consumer' | 'developer_api'
   >('all');
@@ -234,7 +236,7 @@ export const SubscriberPortal: React.FC<SubscriberPortalProps> = ({ user, onLogo
   if (loading && !me) {
     return (
       <div className="min-h-screen bg-[#0B0D10] text-zinc-400 flex items-center justify-center text-sm">
-        Loading your QuickConnect CM Subscription Portal...
+        Loading your QC VPN Subscription Portal...
       </div>
     );
   }
@@ -247,8 +249,8 @@ export const SubscriberPortal: React.FC<SubscriberPortalProps> = ({ user, onLogo
     <div className="min-h-screen bg-[#0B0D10] text-zinc-100 flex flex-col">
       <header className="h-16 px-6 border-b border-zinc-800/80 bg-[#0E1116] flex items-center justify-between gap-4">
         <div className="flex items-center gap-2.5">
-          <Shield className="w-5 h-5 text-[#F97316]" />
-          <span className="font-semibold text-white">QuickConnect CM</span>
+          <img src="/icon.svg" alt="QC VPN" className="w-7 h-7 rounded-full shrink-0" />
+          <span className="font-semibold text-white">QC VPN</span>
           <span className="text-xs text-zinc-500 hidden sm:inline">· Subscriber Portal</span>
         </div>
         <div className="flex items-center gap-3">
@@ -278,7 +280,7 @@ export const SubscriberPortal: React.FC<SubscriberPortalProps> = ({ user, onLogo
             <button
               type="button"
               onClick={() => setPortalSection('vpn')}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                 portalSection === 'vpn'
                   ? 'bg-zinc-800 text-white'
                   : 'text-zinc-400 hover:text-zinc-200'
@@ -288,8 +290,19 @@ export const SubscriberPortal: React.FC<SubscriberPortalProps> = ({ user, onLogo
             </button>
             <button
               type="button"
+              onClick={() => setPortalSection('device')}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                portalSection === 'device'
+                  ? 'bg-zinc-800 text-white'
+                  : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              <Smartphone className="w-3.5 h-3.5 text-emerald-400" /> QC VPN App
+            </button>
+            <button
+              type="button"
               onClick={() => setPortalSection('developer')}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                 portalSection === 'developer'
                   ? 'bg-zinc-800 text-white'
                   : 'text-zinc-400 hover:text-zinc-200'
@@ -356,6 +369,57 @@ export const SubscriberPortal: React.FC<SubscriberPortalProps> = ({ user, onLogo
               setPlanCategoryFilter('developer_api');
             }}
           />
+        ) : portalSection === 'device' ? (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            <div className="lg:col-span-5">
+              <QcVpnDeviceApp
+                servers={servers}
+                userEmail={user.email}
+                deviceIdLabel={me?.devices?.[0]?.deviceFingerprint ?? null}
+                usedBytesDownload={me?.usageSummary?.usedBytesDownload ?? 0}
+                usedBytesUpload={me?.usageSummary?.usedBytesUpload ?? 0}
+                entitlementStatus={ent?.status ?? null}
+                expiresAt={ent?.expiresAt ?? null}
+                onSignOut={() => void onLogout()}
+                onOpenPlans={() => setPortalSection('vpn')}
+                framed={true}
+              />
+            </div>
+            <div className="lg:col-span-7 bg-[#12161C] border border-zinc-800/80 rounded-xl p-6 space-y-4">
+              <h2 className="text-lg font-semibold text-white">QC VPN Device Interface</h2>
+              <p className="text-sm text-zinc-300 leading-relaxed">
+                This matches the exact layout of the installed <strong>QC VPN</strong> Android app
+                using live data from Neon PostgreSQL — real observed IP, real metered upload/download
+                counters, real carrier MTU profiles, and real online WireGuard VPS nodes only.
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div className="bg-[#0B0D10] border border-zinc-800 rounded-lg p-3.5 space-y-1">
+                  <div className="font-semibold text-white">Zero Simulated Data</div>
+                  <div className="text-zinc-400">
+                    If zero WireGuard VPS nodes are registered in Server Fleet, the selector shows
+                    &ldquo;No Online VPS Yet&rdquo; rather than fake servers.
+                  </div>
+                </div>
+                <div className="bg-[#0B0D10] border border-zinc-800 rounded-lg p-3.5 space-y-1">
+                  <div className="font-semibold text-white">Full OS Tunneling on Android</div>
+                  <div className="text-zinc-400">
+                    Install the signed Android APK / Google Play package (<code className="text-zinc-200">com.quickconnect.cm</code>)
+                    for real <code className="text-zinc-200">VpnService</code> WireGuard encryption.
+                  </div>
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setPortalSection('vpn')}
+                  className="px-4 py-2 rounded-lg bg-[#F97316] hover:bg-[#EA580C] text-white text-xs font-medium"
+                >
+                  Manage Plan &amp; 500 GB Quota
+                </button>
+                <PWAInstallButton />
+              </div>
+            </div>
+          </div>
         ) : (
           <>
 
@@ -545,7 +609,7 @@ export const SubscriberPortal: React.FC<SubscriberPortalProps> = ({ user, onLogo
                   />
                 </div>
                 <p className="text-xs text-zinc-400">
-                  Note: QuickConnect CM&apos;s VPN service allowance meters encrypted tunnel traffic across
+                  Note: QC VPN&apos;s VPN service allowance meters encrypted tunnel traffic across
                   our WireGuard servers. Standard MTN or Orange Cameroon mobile data connectivity is still
                   required unless you are using an active carrier-sponsored access arrangement.
                 </p>

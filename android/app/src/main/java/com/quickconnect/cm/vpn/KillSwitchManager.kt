@@ -28,6 +28,6 @@ class KillSwitchManager @Inject constructor(
     }
 
     fun getKillSwitchGuidance(): String {
-        return "To block all non-VPN traffic on Android, open System VPN Settings, select QuickConnect CM, and enable both 'Always-on VPN' and 'Block connections without VPN'."
+        return "To block all non-VPN traffic on Android, open System VPN Settings, select QC VPN, and enable both 'Always-on VPN' and 'Block connections without VPN'."
     }
 }

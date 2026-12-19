@@ -28,6 +28,7 @@ import {
   submitContactInquiry,
 } from '../../lib/apiClient';
 import { PWAInstallButton } from '../PWAInstallButton';
+import { QcVpnDeviceApp } from '../QcVpnDeviceApp';
 import { SeoHead } from './SeoHead';
 import type { BlogArticle, PublicSitePayload, SubscriptionPlan } from '../../types/vpn';
 
@@ -314,11 +315,9 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({ onOpenAuth, adminE
             onClick={() => navigate('/')}
             className="flex items-center gap-2.5 text-left shrink-0"
           >
-            <div className="w-8 h-8 rounded-lg bg-[#F97316]/15 border border-[#F97316]/40 flex items-center justify-center">
-              <Shield className="w-4 h-4 text-[#F97316]" />
-            </div>
+            <img src="/icon.svg" alt="QC VPN" className="w-8 h-8 rounded-full shrink-0" />
             <span className="font-semibold text-base tracking-tight text-white whitespace-nowrap font-['Plus_Jakarta_Sans']">
-              {site?.siteName || 'QuickConnect CM'}
+              {site?.siteName || 'QC VPN'}
             </span>
           </button>
 
@@ -408,7 +407,7 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({ onOpenAuth, adminE
       <main className="flex-1">
         {loading && !data ? (
           <div className="max-w-7xl mx-auto px-4 sm:px-6 py-24 text-center text-sm text-zinc-400">
-            Loading QuickConnect CM from Neon PostgreSQL...
+            Loading QC VPN from Neon PostgreSQL...
           </div>
         ) : (
           <>
@@ -427,7 +426,7 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({ onOpenAuth, adminE
                       </h1>
                       <p className="text-base sm:text-lg text-zinc-300 leading-relaxed max-w-2xl">
                         {site?.heroSubheadline ||
-                          'Experience secure, encrypted internet connections with QuickConnect CM. Protect your traffic on mobile networks and public Wi-Fi with reliable WireGuard technology.'}
+                          'Experience secure, encrypted internet connections with QC VPN. Protect your traffic on mobile networks and public Wi-Fi with reliable WireGuard technology.'}
                       </p>
 
                       <div className="flex flex-wrap items-center gap-3 pt-2">
@@ -479,7 +478,7 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({ onOpenAuth, adminE
                       <div className="bg-[#12161C] border border-zinc-800/90 rounded-xl overflow-hidden">
                         <img
                           src={site?.heroImageUrl || '/src/assets/images/hero_vpn_shield_1797512083562.jpg'}
-                          alt="QuickConnect CM WireGuard encryption shield"
+                          alt="QC VPN WireGuard encryption shield"
                           className="w-full h-64 sm:h-80 object-cover"
                         />
                         <div className="p-4 border-t border-zinc-800/80 flex items-center justify-between text-xs font-mono text-zinc-400">
@@ -525,7 +524,7 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({ onOpenAuth, adminE
                       </h2>
                       <p className="text-sm font-medium text-zinc-200">
                         {site?.package500Subtitle ||
-                          'Transparent VPN tunnel quota enforced directly by QuickConnect CM infrastructure'}
+                          'Transparent VPN tunnel quota enforced directly by QC VPN infrastructure'}
                       </p>
                       <p className="text-sm text-zinc-300 leading-relaxed">
                         {site?.package500Description}
@@ -731,7 +730,7 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({ onOpenAuth, adminE
                         No live WireGuard VPS endpoints are registered as online yet.
                       </div>
                       <p className="text-xs text-zinc-400 leading-relaxed max-w-3xl">
-                        QuickConnect CM never displays simulated server nodes or synthetic ping metrics. Once an administrator registers a Debian/Ubuntu WireGuard VPS in Neon and runs a verified TCP health probe, live online locations appear here automatically. Planned rollout regions ({data?.plannedLocations.length ?? 0}):{' '}
+                        QC VPN never displays simulated server nodes or synthetic ping metrics. Once an administrator registers a Debian/Ubuntu WireGuard VPS in Neon and runs a verified TCP health probe, live online locations appear here automatically. Planned rollout regions ({data?.plannedLocations.length ?? 0}):{' '}
                         <span className="font-mono text-zinc-300">
                           {(data?.plannedLocations || [])
                             .slice(0, 8)
@@ -767,7 +766,7 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({ onOpenAuth, adminE
                   <div>
                     <div className="text-xs font-mono uppercase text-[#F97316]">Onboarding Flow</div>
                     <h2 className="text-2xl sm:text-3xl font-bold text-white mt-1 font-['Plus_Jakarta_Sans']">
-                      How QuickConnect CM Works
+                      How QC VPN Works
                     </h2>
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-4 gap-5">
@@ -896,7 +895,7 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({ onOpenAuth, adminE
             {routeState.page === 'about' && (
               <section className="max-w-4xl mx-auto px-4 sm:px-6 py-16 space-y-8">
                 <div className="space-y-3 border-b border-zinc-800 pb-6">
-                  <div className="text-xs font-mono uppercase text-[#F97316]">About QuickConnect CM</div>
+                  <div className="text-xs font-mono uppercase text-[#F97316]">About QC VPN</div>
                   <h1 className="text-3xl font-bold text-white font-['Plus_Jakarta_Sans']">
                     {site?.aboutTitle}
                   </h1>
@@ -1164,7 +1163,7 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({ onOpenAuth, adminE
             {routeState.page === 'how-it-works' && (
               <section className="max-w-5xl mx-auto px-4 sm:px-6 py-16 space-y-10">
                 <div className="space-y-3 border-b border-zinc-800 pb-6">
-                  <div className="text-xs font-mono uppercase text-[#F97316]">How QuickConnect CM Works</div>
+                  <div className="text-xs font-mono uppercase text-[#F97316]">How QC VPN Works</div>
                   <h1 className="text-3xl font-bold text-white font-['Plus_Jakarta_Sans']">
                     {site?.package500Title} &amp; End-to-End Tunnel Architecture
                   </h1>
@@ -1212,57 +1211,72 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({ onOpenAuth, adminE
 
             {/* ANDROID APP VIEW */}
             {routeState.page === 'android-app' && (
-              <section className="max-w-5xl mx-auto px-4 sm:px-6 py-16 space-y-8">
-                <div className="border-b border-zinc-800 pb-6 space-y-3">
-                  <div className="text-xs font-mono uppercase text-[#F97316]">
-                    Native Android WireGuard Client &amp; PWA
-                  </div>
-                  <h1 className="text-3xl font-bold text-white font-['Plus_Jakarta_Sans']">
-                    QuickConnect CM for Android (v{site?.androidAppVersion || '1.0.0'})
-                  </h1>
-                  <p className="text-zinc-300 leading-relaxed">{site?.androidUpdateNotes}</p>
-                  <div className="flex flex-wrap items-center gap-3 pt-2">
-                    <a
-                      href={site?.androidPlayStoreUrl || site?.androidApkDownloadUrl || '#'}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#F97316] hover:bg-[#EA580C] text-white text-sm font-medium"
-                    >
-                      <Download className="w-4 h-4" />
-                      {site?.androidPlayStoreUrl ? 'Open Google Play Store' : 'Download Android Client Package'}
-                    </a>
-                    <PWAInstallButton />
-                  </div>
-                </div>
+              <section className="max-w-6xl mx-auto px-4 sm:px-6 py-16">
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+                  <div className="lg:col-span-7 space-y-6">
+                    <div className="border-b border-zinc-800 pb-6 space-y-3">
+                      <div className="text-xs font-mono uppercase text-[#F97316]">
+                        Native Android WireGuard Client &amp; PWA
+                      </div>
+                      <h1 className="text-3xl font-bold text-white font-['Plus_Jakarta_Sans']">
+                        QC VPN for Android (v{site?.androidAppVersion || '1.0.0'})
+                      </h1>
+                      <p className="text-zinc-300 leading-relaxed">{site?.androidUpdateNotes}</p>
+                      <div className="flex flex-wrap items-center gap-3 pt-2">
+                        <a
+                          href={site?.androidPlayStoreUrl || site?.androidApkDownloadUrl || '#'}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#F97316] hover:bg-[#EA580C] text-white text-sm font-medium"
+                        >
+                          <Download className="w-4 h-4" />
+                          {site?.androidPlayStoreUrl
+                            ? 'Open Google Play Store'
+                            : 'Download Android Client Package'}
+                        </a>
+                        <PWAInstallButton />
+                      </div>
+                    </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  <div className="bg-[#12161C] border border-zinc-800 rounded-xl p-6 space-y-3">
-                    <h2 className="font-semibold text-white flex items-center gap-2">
-                      <KeyRound className="w-4 h-4 text-[#F97316]" /> Verified Padlock &amp; Key Security
-                    </h2>
-                    <p className="text-sm text-zinc-400 leading-relaxed">
-                      The Android client only switches the lock status to green <strong>Encrypted &amp; Protected</strong> once Android&apos;s <code className="text-zinc-200">VpnService</code> tunnel interface, WireGuard state (<code className="text-zinc-200">UP</code>), and an active cryptographic handshake are all verified simultaneously.
-                    </p>
-                    <div className="text-xs font-mono text-zinc-400">
-                      Minimum Android SDK: API {site?.androidMinSdk ?? 26} (Android 8.0+)
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                      <div className="bg-[#12161C] border border-zinc-800 rounded-xl p-6 space-y-3">
+                        <h2 className="font-semibold text-white flex items-center gap-2">
+                          <KeyRound className="w-4 h-4 text-[#F97316]" /> Verified Tunnel Security
+                        </h2>
+                        <p className="text-sm text-zinc-400 leading-relaxed">
+                          The QC VPN Android client only displays green <strong>Connected</strong> once Android&apos;s <code className="text-zinc-200">VpnService</code> tunnel interface, WireGuard state (<code className="text-zinc-200">UP</code>), and an active cryptographic handshake are all verified simultaneously.
+                        </p>
+                        <div className="text-xs font-mono text-zinc-400">
+                          Minimum Android SDK: API {site?.androidMinSdk ?? 26} (Android 8.0+)
+                        </div>
+                      </div>
+
+                      <div className="bg-[#12161C] border border-zinc-800 rounded-xl p-6 space-y-3">
+                        <h2 className="font-semibold text-white flex items-center gap-2">
+                          <Database className="w-4 h-4 text-[#F97316]" /> Play Store Data Safety Disclosure
+                        </h2>
+                        <p className="text-xs text-zinc-400 leading-relaxed">
+                          {site?.androidPrivacyDisclosures}
+                        </p>
+                        <ul className="space-y-1.5 text-xs text-zinc-300 pt-2 border-t border-zinc-800/70">
+                          {(site?.androidDataSafetyJson || []).map((item, idx) => (
+                            <li key={idx} className="flex items-start gap-2">
+                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
+                              <span>{item}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
                     </div>
                   </div>
 
-                  <div className="bg-[#12161C] border border-zinc-800 rounded-xl p-6 space-y-3">
-                    <h2 className="font-semibold text-white flex items-center gap-2">
-                      <Database className="w-4 h-4 text-[#F97316]" /> Play Store Data Safety Disclosure
-                    </h2>
-                    <p className="text-xs text-zinc-400 leading-relaxed">
-                      {site?.androidPrivacyDisclosures}
-                    </p>
-                    <ul className="space-y-1.5 text-xs text-zinc-300 pt-2 border-t border-zinc-800/70">
-                      {(site?.androidDataSafetyJson || []).map((item, idx) => (
-                        <li key={idx} className="flex items-start gap-2">
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
-                          <span>{item}</span>
-                        </li>
-                      ))}
-                    </ul>
+                  <div className="lg:col-span-5">
+                    <QcVpnDeviceApp
+                      servers={data?.onlineServers ?? []}
+                      site={site}
+                      onOpenAuth={() => onOpenAuth('signin')}
+                      framed={true}
+                    />
                   </div>
                 </div>
               </section>
@@ -1388,7 +1402,7 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({ onOpenAuth, adminE
                     {activeArticle.internalLinksJson && activeArticle.internalLinksJson.length > 0 && (
                       <div className="bg-[#12161C] border border-zinc-800 rounded-xl p-5 space-y-3">
                         <div className="text-xs font-mono uppercase text-[#F97316] flex items-center gap-1.5">
-                          <BookOpen className="w-3.5 h-3.5" /> Related QuickConnect CM Guides
+                          <BookOpen className="w-3.5 h-3.5" /> Related QC VPN Guides
                         </div>
                         <div className="flex flex-wrap gap-3">
                           {activeArticle.internalLinksJson.map((lnk) => (
@@ -1615,7 +1629,8 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({ onOpenAuth, adminE
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12 grid grid-cols-1 md:grid-cols-4 gap-8 text-xs">
           <div className="space-y-3 md:col-span-1">
             <div className="flex items-center gap-2 text-white font-semibold text-sm">
-              <Shield className="w-4 h-4 text-[#F97316]" /> {site?.siteName || 'QuickConnect CM'}
+              <img src="/icon.svg" alt="QC VPN" className="w-6 h-6 rounded-full shrink-0" />
+              <span>{site?.siteName || 'QC VPN'}</span>
             </div>
             <p className="text-zinc-400 leading-relaxed">{site?.footerSummary}</p>
             <div className="text-zinc-500 font-mono">
@@ -1657,7 +1672,7 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({ onOpenAuth, adminE
 
         <div className="border-t border-zinc-800/80 px-4 sm:px-6 py-4 max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-zinc-500">
           <span>
-            © {new Date().getFullYear()} {site?.structuredDataOrgName || 'QuickConnect CM'}.{' '}
+            © {new Date().getFullYear()} {site?.structuredDataOrgName || 'QC VPN'}.{' '}
             {site?.adsenseDisclosureText}
           </span>
           <span className="font-mono">quickconnectcm.online</span>

@@ -7,7 +7,8 @@ import javax.inject.Singleton
 enum class DnsProviderPreset(val label: String, val servers: List<String>) {
     CLOUDFLARE("Cloudflare (1.1.1.1)", listOf("1.1.1.1", "1.0.0.1")),
     QUAD9("Quad9 (9.9.9.9)", listOf("9.9.9.9", "149.112.112.112")),
-    HYBRID("Cloudflare + Quad9", listOf("1.1.1.1", "9.9.9.9"))
+    HYBRID("Cloudflare + Quad9", listOf("1.1.1.1", "9.9.9.9")),
+    ADGUARD_DATA_SAVER("Ad/Tracker Block (Data Saver)", listOf("94.140.14.14", "94.140.15.15"))
 }
 
 data class DnsLeakCheckResult(

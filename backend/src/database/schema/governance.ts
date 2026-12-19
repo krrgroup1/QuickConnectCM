@@ -94,6 +94,9 @@ export const vpnSettings = pgTable('vpn_settings', {
   maxReconnectAttempts: integer('max_reconnect_attempts').notNull().default(5),
   networkChangeDetection: boolean('network_change_detection').notNull().default(true),
   udpConnectivityCheck: boolean('udp_connectivity_check').notNull().default(true),
+  dataSaverDefaultEnabled: boolean('data_saver_default_enabled').notNull().default(true),
+  saverKeepaliveSeconds: integer('saver_keepalive_seconds').notNull().default(60),
+  saverMtu: integer('saver_mtu').notNull().default(1280),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });
 
@@ -115,6 +118,9 @@ export const dnsSettings = pgTable('dns_settings', {
   dohEnabled: boolean('doh_enabled').notNull().default(true),
   dohEndpoint: text('doh_endpoint').notNull().default('https://cloudflare-dns.com/dns-query'),
   ipv6DnsEnabled: boolean('ipv6_dns_enabled').notNull().default(true),
+  blockAdsTrackersEnabled: boolean('block_ads_trackers_enabled').notNull().default(true),
+  adblockDnsPrimary: text('adblock_dns_primary').notNull().default('94.140.14.14'),
+  adblockDnsSecondary: text('adblock_dns_secondary').notNull().default('94.140.15.15'),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });
 
@@ -195,7 +201,7 @@ export const runtimePlatformConfigs = pgTable('runtime_platform_configs', {
   smtpUser: text('smtp_user').notNull().default(''),
   smtpFrom: text('smtp_from')
     .notNull()
-    .default('QuickConnect CM <no-reply@quickconnectcm.online>'),
+    .default('QC VPN <no-reply@quickconnectcm.online>'),
   smtpPasswordEncrypted: text('smtp_password_encrypted').notNull().default(''),
   resendApiKeyEncrypted: text('resend_api_key_encrypted').notNull().default(''),
   updatedByUserId: uuid('updated_by_user_id').references(() => users.id, { onDelete: 'set null' }),

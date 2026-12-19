@@ -424,7 +424,7 @@ export async function verifyDeveloperApiKeyRequest(
       status: 403,
       code: 'SUBSCRIPTION_EXPIRED',
       error:
-        'Your QuickConnect CM subscription has expired or is inactive. All API & VPN activity has stopped until you renew or upgrade.',
+        'Your QC VPN subscription has expired or is inactive. All API & VPN activity has stopped until you renew or upgrade.',
     };
   }
 

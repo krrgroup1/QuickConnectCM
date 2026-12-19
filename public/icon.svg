@@ -1,5 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <rect width="512" height="512" rx="96" fill="#0B0D10"/>
-  <path d="M256 68L416 126V250C416 346 346 420 256 448C166 420 96 346 96 250V126L256 68Z" fill="#F97316"/>
-  <path d="M168 258L226 200L254 228L318 164L286 132H366V212L334 180L254 260L226 232L184 274L168 258Z" fill="#FFFFFF"/>
+  <defs>
+    <linearGradient id="qcRing" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0EA5E9"/>
+      <stop offset="50%" stop-color="#16A34A"/>
+      <stop offset="100%" stop-color="#F97316"/>
+    </linearGradient>
+    <linearGradient id="qcBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B1320"/>
+      <stop offset="100%" stop-color="#111827"/>
+    </linearGradient>
+  </defs>
+  <circle cx="256" cy="256" r="244" fill="url(#qcRing)"/>
+  <circle cx="256" cy="256" r="214" fill="url(#qcBg)"/>
+  <path d="M256 76L388 126V242C388 328 329 396 256 426C183 396 124 328 124 242V126L256 76Z" fill="#0F172A" stroke="url(#qcRing)" stroke-width="14"/>
+  <text x="256" y="254" text-anchor="middle" font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="136" font-weight="800" letter-spacing="-4" fill="#FFFFFF">QC</text>
+  <text x="256" y="330" text-anchor="middle" font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="56" font-weight="700" letter-spacing="8" fill="#22C55E">VPN</text>
 </svg>

@@ -953,7 +953,7 @@ export function attachDeveloperRoutes(router: express.Router): void {
         project: auth.project,
         event: 'webhook.test',
         payload: {
-          message: 'QuickConnect CM signed webhook verification payload',
+          message: 'QC VPN signed webhook verification payload',
           clientId: auth.project.clientId,
           timestamp: new Date().toISOString(),
         },
@@ -1104,9 +1104,9 @@ export function attachDeveloperRoutes(router: express.Router): void {
 
       const result = await sendTransactionalEmail({
         to: parsed.data.toEmail,
-        subject: 'QuickConnect CM — Test Subscription & Expiry Alert',
+        subject: 'QC VPN — Test Subscription & Expiry Alert',
         bodyText:
-          'This is a live test email from QuickConnect CM Config & Diagnostics verifying that expiring-soon reminders and automatic expiration alerts can be delivered cleanly.',
+          'This is a live test email from QC VPN Config & Diagnostics verifying that expiring-soon reminders and automatic expiration alerts can be delivered cleanly.',
         ctaLabel: 'Open Billing Console',
         ctaPath: '/login',
       });

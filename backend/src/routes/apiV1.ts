@@ -167,6 +167,7 @@ const peerRequestSchema = z.object({
   serverId: z.string().regex(/^[a-zA-Z0-9_-]{2,64}$/),
   deviceFingerprint: z.string().min(8).max(128),
   clientPublicKey: z.string().refine(isValidWireGuardPublicKey, 'Invalid Curve25519 WireGuard public key'),
+  dataSaverEnabled: z.boolean().optional(),
 });
 
 export function createApiV1Router(repoRootDir: string): express.Router {
@@ -640,7 +641,7 @@ export function createApiV1Router(repoRootDir: string): express.Router {
       return;
     }
     const db = getDb();
-    const { serverId, deviceFingerprint, clientPublicKey } = parsed.data;
+    const { serverId, deviceFingerprint, clientPublicKey, dataSaverEnabled } = parsed.data;
     const userId = req.auth!.sub;
 
     try {
@@ -773,7 +774,8 @@ export function createApiV1Router(repoRootDir: string): express.Router {
         });
 
         const [dns] = await tx.select().from(dnsSettings).where(eq(dnsSettings.id, 'default')).limit(1);
-        return { status: 201 as const, peer, server, assignedIp, dns };
+        const [vpnCfg] = await tx.select().from(vpnSettings).where(eq(vpnSettings.id, 'default')).limit(1);
+        return { status: 201 as const, peer, server, assignedIp, dns, vpnCfg };
       });
 
       if ('error' in allocation) {
@@ -788,11 +790,28 @@ export function createApiV1Router(repoRootDir: string): express.Router {
         assignedIp: allocation.assignedIp,
       });
 
+      const useDataSaver = dataSaverEnabled ?? allocation.vpnCfg?.dataSaverDefaultEnabled ?? true;
+      const useAdblockDns = useDataSaver && (allocation.dns?.blockAdsTrackersEnabled ?? true);
+      const resolvedPrimaryDns = useAdblockDns
+        ? allocation.dns?.adblockDnsPrimary || '94.140.14.14'
+        : allocation.dns?.primaryDns || '1.1.1.1';
+      const resolvedSecondaryDns = useAdblockDns
+        ? allocation.dns?.adblockDnsSecondary || '94.140.15.15'
+        : allocation.dns?.secondaryDns || '9.9.9.9';
+      const resolvedMtu = useDataSaver
+        ? Math.min(Math.max(allocation.vpnCfg?.saverMtu ?? 1280, 1180), 1420)
+        : allocation.server.mtu;
+      const resolvedKeepalive = useDataSaver
+        ? Math.min(Math.max(allocation.vpnCfg?.saverKeepaliveSeconds ?? 60, 0), 300)
+        : allocation.server.persistentKeepalive;
+
       res.status(201).json({
         peerId: allocation.peer.id,
         assignedIp: allocation.assignedIp,
         vpsAgentSynced: vpsSync.synced,
         vpsAgentMessage: vpsSync.detail,
+        dataSaverApplied: useDataSaver,
+        adblockDnsApplied: useAdblockDns,
         server: {
           id: allocation.server.id,
           name: allocation.server.name,
@@ -803,13 +822,13 @@ export function createApiV1Router(repoRootDir: string): express.Router {
         },
         tunnelConfig: renderClientTunnelConfig({
           assignedIp: allocation.assignedIp,
-          primaryDns: allocation.dns?.primaryDns || '1.1.1.1',
-          secondaryDns: allocation.dns?.secondaryDns || '9.9.9.9',
-          mtu: allocation.server.mtu,
+          primaryDns: resolvedPrimaryDns,
+          secondaryDns: resolvedSecondaryDns,
+          mtu: resolvedMtu,
           serverPublicKey: allocation.server.serverPublicKey,
           endpointHost: allocation.server.endpointHost,
           endpointPort: allocation.server.udpPort,
-          persistentKeepalive: allocation.server.persistentKeepalive,
+          persistentKeepalive: resolvedKeepalive,
         }),
       });
     } catch (err) {
@@ -1660,7 +1679,7 @@ export function createApiV1Router(repoRootDir: string): express.Router {
     }
     const basePrefix = String(subnetCidr).split('/')[0]?.split('.').slice(0, 3).join('.') || '10.8.0';
     const wg0Conf = [
-      `# QuickConnect CM WireGuard VPS Template (${String(serverId || 'node').replace(/[^a-zA-Z0-9_-]/g, '')})`,
+      `# QC VPN WireGuard VPS Template (${String(serverId || 'node').replace(/[^a-zA-Z0-9_-]/g, '')})`,
       '[Interface]',
       `Address = ${basePrefix}.1/24`,
       `ListenPort = ${Number(udpPort) || 51820}`,
@@ -1834,6 +1853,23 @@ export function createApiV1Router(repoRootDir: string): express.Router {
 
   router.put('/admin/settings', requireAuth, requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
     const body = req.body ?? {};
+    if (body.dns) {
+      const ipCandidates = [
+        body.dns.primaryDns,
+        body.dns.secondaryDns,
+        body.dns.adblockDnsPrimary,
+        body.dns.adblockDnsSecondary,
+      ];
+      for (const candidate of ipCandidates) {
+        if (candidate !== undefined && candidate !== null) {
+          const trimmed = String(candidate).trim();
+          if (trimmed.length > 0 && net.isIP(trimmed) === 0) {
+            res.status(400).json({ error: `Invalid DNS IP address: ${trimmed}` });
+            return;
+          }
+        }
+      }
+    }
     const db = getDb();
     await db.transaction(async (tx) => {
       if (body.app) {
@@ -1859,9 +1895,26 @@ export function createApiV1Router(repoRootDir: string): express.Router {
           });
       }
       if (body.vpn) {
+        const safeDefaultMtu =
+          body.vpn.defaultMtu !== undefined
+            ? Math.min(Math.max(Number(body.vpn.defaultMtu), 1180), 1420)
+            : undefined;
+        const safeKeepalive =
+          body.vpn.keepaliveSeconds !== undefined
+            ? Math.min(Math.max(Number(body.vpn.keepaliveSeconds), 0), 300)
+            : undefined;
+        const safeSaverKeepalive =
+          body.vpn.saverKeepaliveSeconds !== undefined
+            ? Math.min(Math.max(Number(body.vpn.saverKeepaliveSeconds), 0), 300)
+            : undefined;
+        const safeSaverMtu =
+          body.vpn.saverMtu !== undefined
+            ? Math.min(Math.max(Number(body.vpn.saverMtu), 1180), 1420)
+            : undefined;
+
         const vpnPatch: Partial<typeof vpnSettings.$inferInsert> = {
-          defaultMtu: body.vpn.defaultMtu,
-          keepaliveSeconds: body.vpn.keepaliveSeconds,
+          defaultMtu: Number.isFinite(safeDefaultMtu) ? Math.round(safeDefaultMtu!) : undefined,
+          keepaliveSeconds: Number.isFinite(safeKeepalive) ? Math.round(safeKeepalive!) : undefined,
           handshakeTimeoutMs: body.vpn.handshakeTimeoutMs,
           healthCheckTimeoutMs: body.vpn.healthCheckTimeoutMs,
           retryBackoffCsv: body.vpn.retryBackoffCsv,
@@ -1872,6 +1925,14 @@ export function createApiV1Router(repoRootDir: string): express.Router {
           maxReconnectAttempts: body.vpn.maxReconnectAttempts,
           networkChangeDetection: body.vpn.networkChangeDetection,
           udpConnectivityCheck: body.vpn.udpConnectivityCheck,
+          dataSaverDefaultEnabled:
+            body.vpn.dataSaverDefaultEnabled !== undefined
+              ? Boolean(body.vpn.dataSaverDefaultEnabled)
+              : undefined,
+          saverKeepaliveSeconds: Number.isFinite(safeSaverKeepalive)
+            ? Math.round(safeSaverKeepalive!)
+            : undefined,
+          saverMtu: Number.isFinite(safeSaverMtu) ? Math.round(safeSaverMtu!) : undefined,
           updatedAt: new Date(),
         };
         const cleanVpn = Object.fromEntries(
@@ -1887,11 +1948,25 @@ export function createApiV1Router(repoRootDir: string): express.Router {
       }
       if (body.dns) {
         const dnsPatch: Partial<typeof dnsSettings.$inferInsert> = {
-          primaryDns: body.dns.primaryDns,
-          secondaryDns: body.dns.secondaryDns,
+          primaryDns:
+            body.dns.primaryDns !== undefined ? String(body.dns.primaryDns).trim() : undefined,
+          secondaryDns:
+            body.dns.secondaryDns !== undefined ? String(body.dns.secondaryDns).trim() : undefined,
           dohEnabled: body.dns.dohEnabled,
           dohEndpoint: body.dns.dohEndpoint,
           ipv6DnsEnabled: body.dns.ipv6DnsEnabled,
+          blockAdsTrackersEnabled:
+            body.dns.blockAdsTrackersEnabled !== undefined
+              ? Boolean(body.dns.blockAdsTrackersEnabled)
+              : undefined,
+          adblockDnsPrimary:
+            body.dns.adblockDnsPrimary !== undefined
+              ? String(body.dns.adblockDnsPrimary).trim()
+              : undefined,
+          adblockDnsSecondary:
+            body.dns.adblockDnsSecondary !== undefined
+              ? String(body.dns.adblockDnsSecondary).trim()
+              : undefined,
           updatedAt: new Date(),
         };
         const cleanDns = Object.fromEntries(

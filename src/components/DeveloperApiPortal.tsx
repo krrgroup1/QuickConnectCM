@@ -271,7 +271,7 @@ export const DeveloperApiPortal: React.FC<DeveloperApiPortalProps> = ({ onJumpTo
   if (loading && !workspace) {
     return (
       <div className="bg-[#12161C] border border-zinc-800/80 rounded-xl p-8 text-sm text-zinc-400">
-        Loading QuickConnect CM Developer API Keys &amp; Secrets Portal...
+        Loading QC VPN Developer API Keys &amp; Secrets Portal...
       </div>
     );
   }

@@ -38,13 +38,13 @@ export const PWAInstallButton: React.FC = () => {
         {showIOSGuide && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
             <div className="w-full max-w-sm rounded-xl bg-[#12161C] border border-zinc-800 p-6 shadow-xl space-y-4">
-              <h3 className="text-base font-semibold text-white">Install QuickConnect CM on iOS</h3>
+              <h3 className="text-base font-semibold text-white">Install QC VPN on iOS</h3>
               <p className="text-xs text-zinc-300 leading-relaxed">
                 1. Tap the <strong className="text-white">Share</strong> button in Safari&apos;s toolbar.
                 <br />
                 2. Scroll down and tap <strong className="text-white">Add to Home Screen</strong>.
                 <br />
-                3. Launch QuickConnect CM directly from your Home Screen.
+                3. Launch QC VPN directly from your Home Screen.
               </p>
               <button
                 type="button"

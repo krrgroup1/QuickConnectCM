@@ -65,6 +65,22 @@ export const ConfigAndDiagnosticsPanel: React.FC<ConfigAndDiagnosticsPanelProps>
   const [udpConnectivityCheck, setUdpConnectivityCheck] = useState(
     settings.vpn?.udpConnectivityCheck ?? true,
   );
+  const [dataSaverDefaultEnabled, setDataSaverDefaultEnabled] = useState(
+    settings.vpn?.dataSaverDefaultEnabled ?? true,
+  );
+  const [saverKeepaliveSeconds, setSaverKeepaliveSeconds] = useState(
+    settings.vpn?.saverKeepaliveSeconds ?? 60,
+  );
+  const [saverMtu, setSaverMtu] = useState(settings.vpn?.saverMtu ?? 1280);
+  const [blockAdsTrackersEnabled, setBlockAdsTrackersEnabled] = useState(
+    settings.dns?.blockAdsTrackersEnabled ?? true,
+  );
+  const [adblockDnsPrimary, setAdblockDnsPrimary] = useState(
+    settings.dns?.adblockDnsPrimary || '94.140.14.14',
+  );
+  const [adblockDnsSecondary, setAdblockDnsSecondary] = useState(
+    settings.dns?.adblockDnsSecondary || '94.140.15.15',
+  );
 
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
@@ -90,6 +106,12 @@ export const ConfigAndDiagnosticsPanel: React.FC<ConfigAndDiagnosticsPanelProps>
     setMaxReconnectAttempts(settings.vpn?.maxReconnectAttempts ?? settings.vpn?.maxRetries ?? 5);
     setNetworkChangeDetection(settings.vpn?.networkChangeDetection ?? true);
     setUdpConnectivityCheck(settings.vpn?.udpConnectivityCheck ?? true);
+    setDataSaverDefaultEnabled(settings.vpn?.dataSaverDefaultEnabled ?? true);
+    setSaverKeepaliveSeconds(settings.vpn?.saverKeepaliveSeconds ?? 60);
+    setSaverMtu(settings.vpn?.saverMtu ?? 1280);
+    setBlockAdsTrackersEnabled(settings.dns?.blockAdsTrackersEnabled ?? true);
+    setAdblockDnsPrimary(settings.dns?.adblockDnsPrimary || '94.140.14.14');
+    setAdblockDnsSecondary(settings.dns?.adblockDnsSecondary || '94.140.15.15');
   }, [settings]);
 
   const handleSave = async (e: React.FormEvent) => {
@@ -119,11 +141,17 @@ export const ConfigAndDiagnosticsPanel: React.FC<ConfigAndDiagnosticsPanelProps>
           maxReconnectAttempts,
           networkChangeDetection,
           udpConnectivityCheck,
+          dataSaverDefaultEnabled,
+          saverKeepaliveSeconds,
+          saverMtu,
         },
         dns: {
           primaryDns,
           secondaryDns,
           dohEnabled,
+          blockAdsTrackersEnabled,
+          adblockDnsPrimary,
+          adblockDnsSecondary,
         },
         dataPolicies: settings.dataPolicies,
       });
@@ -325,10 +353,76 @@ export const ConfigAndDiagnosticsPanel: React.FC<ConfigAndDiagnosticsPanelProps>
               className="w-full bg-[#0B0D10] border border-zinc-800 rounded-lg px-3 py-2 font-mono text-white"
             />
           </label>
+          <label className="space-y-1">
+            <span className="text-xs text-zinc-400">Data Saver Keepalive (0 = Off)</span>
+            <input
+              type="number"
+              min={0}
+              max={300}
+              value={saverKeepaliveSeconds}
+              onChange={(e) => setSaverKeepaliveSeconds(Number(e.target.value))}
+              className="w-full bg-[#0B0D10] border border-zinc-800 rounded-lg px-3 py-2 font-mono text-white"
+            />
+          </label>
+          <label className="space-y-1">
+            <span className="text-xs text-zinc-400">Data Saver MTU (1180–1420)</span>
+            <input
+              type="number"
+              min={1180}
+              max={1420}
+              value={saverMtu}
+              onChange={(e) => setSaverMtu(Number(e.target.value))}
+              className="w-full bg-[#0B0D10] border border-zinc-800 rounded-lg px-3 py-2 font-mono text-white"
+            />
+          </label>
+          <label className="space-y-1">
+            <span className="text-xs text-zinc-400">Ad-Block Primary DNS</span>
+            <input
+              required
+              value={adblockDnsPrimary}
+              onChange={(e) => setAdblockDnsPrimary(e.target.value)}
+              placeholder="94.140.14.14 or 10.8.0.1"
+              className="w-full bg-[#0B0D10] border border-zinc-800 rounded-lg px-3 py-2 font-mono text-white"
+            />
+          </label>
+          <label className="space-y-1">
+            <span className="text-xs text-zinc-400">Ad-Block Secondary DNS</span>
+            <input
+              required
+              value={adblockDnsSecondary}
+              onChange={(e) => setAdblockDnsSecondary(e.target.value)}
+              placeholder="94.140.15.15"
+              className="w-full bg-[#0B0D10] border border-zinc-800 rounded-lg px-3 py-2 font-mono text-white"
+            />
+          </label>
         </div>
+
+        <p className="text-xs text-zinc-400 leading-relaxed">
+          Data Saver Mode reduces real wasted bytes by blocking ad/tracker/telemetry DNS lookups (pair with{' '}
+          <code className="text-zinc-200">infrastructure/wireguard/adblock-dns.sh</code> on your VPS and set Ad-Block Primary DNS to{' '}
+          <code className="text-zinc-200">10.8.0.1</code>) and reducing idle WireGuard keepalive traffic. It cannot bypass mobile carrier billing.
+        </p>
 
         <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-zinc-800/80">
           <div className="flex flex-wrap items-center gap-6 text-sm">
+            <label className="inline-flex items-center gap-2 text-zinc-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={dataSaverDefaultEnabled}
+                onChange={(e) => setDataSaverDefaultEnabled(e.target.checked)}
+                className="accent-[#F97316]"
+              />
+              Data Saver Mode (Default ON)
+            </label>
+            <label className="inline-flex items-center gap-2 text-zinc-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={blockAdsTrackersEnabled}
+                onChange={(e) => setBlockAdsTrackersEnabled(e.target.checked)}
+                className="accent-[#F97316]"
+              />
+              Ad &amp; Tracker DNS Blocking
+            </label>
             <label className="inline-flex items-center gap-2 text-zinc-300 cursor-pointer">
               <input
                 type="checkbox"

@@ -1,7 +1,7 @@
-# QuickConnect CM — Architecture, Deployment & Cameroon Carrier Testing Guide
+# QC VPN — Architecture, Deployment & Cameroon Carrier Testing Guide
 
 ## 1. Centralized System Architecture (Neon Cloud PostgreSQL Exclusive)
-QuickConnect CM separates the **Control Plane** (Node.js/Express + Neon Cloud PostgreSQL via Drizzle ORM + React Website/Admin Console) from the **Data Plane** (WireGuard UDP tunnels on independent Linux VPS nodes):
+QC VPN separates the **Control Plane** (Node.js/Express + Neon Cloud PostgreSQL via Drizzle ORM + React Website/Admin Console) from the **Data Plane** (WireGuard UDP tunnels on independent Linux VPS nodes):
 - **Neon Cloud PostgreSQL (`backend/src/database/`)**: Exclusive persistent database using `@neondatabase/serverless` and Drizzle ORM across **63 relational tables** (`auth`, `vpn`, `billing`, `telemetry`, `governance`, `cms`). Managed via `npm run db:generate`, `npm run db:migrate`, and `npm run db:check`.
 - **Backend Control Plane (`backend/src/`, `server.ts`)**: Express + TypeScript REST API (`/api/v1/*`), Argon2id password hashing, 15-minute JWT access tokens + rotating SHA-256 refresh tokens, first-run `POST /api/v1/auth/bootstrap-admin` claim, atomic `SELECT ... FOR UPDATE` IPv4 allocation in `POST /api/v1/peer`, server-clock-enforced 7-day trial validation, **idempotent WireGuard traffic metering & 500 GB allowance enforcement** (`usageService.ts`), dynamic SEO `/sitemap.xml` & `/robots.txt`, and Super Admin manual payment verification.
 - **Public Marketing Website, Blog & SEO (`src/components/public/`)**: Public `/` home, 500 GB carrier-transparent service explanation, 10 original technical articles under `/blog/*`, dynamic `<title>`/OG/Twitter/JSON-LD (`SeoHead.tsx`), `/contact` persisted to Neon (`contact_messages`), legal pages (`/privacy`, `/terms`, `/refund`), and Cookie Consent banner editable live via **Admin Console -> Website & SEO**.
@@ -9,7 +9,7 @@ QuickConnect CM separates the **Control Plane** (Node.js/Express + Neon Cloud Po
 - **Operations Console (`src/`)**: React + TypeScript SPA storing JWTs strictly in JS memory (`src/lib/apiClient.ts`) and communicating solely with `/api/v1/*`.
 
 ## 2. Neon Database & Control-Plane Setup (Node, Vercel & Netlify)
-QuickConnect CM runs cleanly on standalone Node.js (`server.ts`), **Vercel** (`vercel.json` + `api/index.ts`), and **Netlify** (`netlify.toml` + `netlify/functions/api.ts`) using `@neondatabase/serverless` with `ws` WebSocket support and real-time Server-Sent Events (`/api/v1/admin/stream`).
+QC VPN runs cleanly on standalone Node.js (`server.ts`), **Vercel** (`vercel.json` + `api/index.ts`), and **Netlify** (`netlify.toml` + `netlify/functions/api.ts`) using `@neondatabase/serverless` with `ws` WebSocket support and real-time Server-Sent Events (`/api/v1/admin/stream`).
 
 > **Important Network Boundary**: Serverless HTTP platforms (Vercel and Netlify) cannot bind UDP port `51820` or create kernel `wg0` (`NET_ADMIN`) interfaces. Therefore, Vercel/Netlify host the real-time **Control Plane**, public website/CMS, REST API, Neon connection pool, and Operations Console, while encrypted WireGuard UDP tunnels run on the **Linux VPS nodes** (`infrastructure/`) managed in real time via HTTPS (`wg-agent.mjs`).
 
@@ -57,7 +57,7 @@ QuickConnect CM runs cleanly on standalone Node.js (`server.ts`), **Vercel** (`v
 3. Build signed AAB for Play App Signing: `./gradlew bundleRelease`.
 
 ## 6. PWABuilder Packaging (`https://quickconnectcm.online`)
-QuickConnect CM is pre-configured for **PWABuilder** (`https://www.pwabuilder.com/`) with a complete Web App Manifest (`/manifest.webmanifest`), Workbox service worker (`/sw.js`), PNG icons (`192x192`, `512x512`, `maskable`), store screenshots, and `/.well-known/assetlinks.json`.
+QC VPN is pre-configured for **PWABuilder** (`https://www.pwabuilder.com/`) with a complete Web App Manifest (`/manifest.webmanifest`), Workbox service worker (`/sw.js`), PNG icons (`192x192`, `512x512`, `maskable`), store screenshots, and `/.well-known/assetlinks.json`.
 
 > **Important Security & Tunnel Boundary**: Browser/WebView containers in PWABuilder packages cannot open OS-level WireGuard TUN interfaces (`VpnService` on Android / `NEPacketTunnelProvider` on iOS). PWABuilder bundles `https://quickconnectcm.online` as an installable app for operations, user portal, billing, and WireGuard peer config management; true encrypted WireGuard VPN traffic on Android devices is handled by the native Kotlin app in `android/` (`com.wireguard.android:tunnel`).
 
@@ -78,8 +78,8 @@ QuickConnect CM is pre-configured for **PWABuilder** (`https://www.pwabuilder.co
 3. Never deploy unverified schema modifications without checking `npm run db:check` and keeping migrations idempotent.
 
 ## 8. MTN Cameroon (`624/01`) & Orange Cameroon (`624/02`) Real-Device Testing
-1. Verify an active legitimate mobile data bundle on the target SIM slot (note: QuickConnect CM's 500 GB allowance is a VPN server traffic entitlement; it never converts 50 MB of carrier data into 500 GB of operator connectivity).
+1. Verify an active legitimate mobile data bundle on the target SIM slot (note: QC VPN's 500 GB allowance is a VPN server traffic entitlement; it never converts 50 MB of carrier data into 500 GB of operator connectivity).
 2. Confirm `CarrierOptimizer` detects the active data subscription (`MTN Cameroon` or `Orange Cameroon`) on dual-SIM devices.
 3. Connect over 4G/LTE and 3G (`MTU = 1280`, `PersistentKeepalive = 25s`), confirm the green **Padlock + Key** verification badge turns green only after `TRANSPORT_VPN` and handshake confirmation, and verify exit IP (`GET /api/v1/ip-check`) matches the WireGuard VPS public IP.
 4. Toggle Wi-Fi on/off and switch active data SIMs to confirm `NetworkMonitor` + `TunnelController` recover the tunnel with exponential backoff.
-5. Verify DNS leak check (`DiagnosticsManager` + `DnsManager`), real-time 500 GB meter checkpoints (`POST /api/v1/usage/report`), and Android System Settings -> VPN -> QuickConnect CM -> *Always-on VPN* + *Block connections without VPN*.
+5. Verify DNS leak check (`DiagnosticsManager` + `DnsManager`), real-time 500 GB meter checkpoints (`POST /api/v1/usage/report`), and Android System Settings -> VPN -> QC VPN -> *Always-on VPN* + *Block connections without VPN*.

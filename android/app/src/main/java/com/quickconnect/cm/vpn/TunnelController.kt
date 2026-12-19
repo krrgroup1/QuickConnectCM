@@ -46,6 +46,15 @@ class TunnelController @Inject constructor(
     @Volatile
     private var remoteDnsSettings: DnsSettingsDto? = null
 
+    @Volatile
+    private var lastDataSaverEnabled: Boolean = true
+
+    @Volatile
+    private var lastBlockAdsTrackers: Boolean = true
+
+    @Volatile
+    private var lastExcludedPackages: Set<String> = emptySet()
+
     suspend fun refreshRemoteVpnPolicies() {
         runCatching { apiService.getAppConfig() }.onSuccess { cfg ->
             carrierOptimizer.applyRemoteSettings(cfg.vpnSettings)
@@ -53,13 +62,36 @@ class TunnelController @Inject constructor(
         }
     }
 
+    private fun resolveTunnelDns(
+        dataSaverEnabled: Boolean,
+        blockAdsTrackers: Boolean,
+        dnsPreset: DnsProviderPreset
+    ): List<String> {
+        val remote = remoteDnsSettings
+        if (dataSaverEnabled && blockAdsTrackers) {
+            val remoteAdblock = remote?.let {
+                listOf(it.adblockDnsPrimary, it.adblockDnsSecondary).filter { ip -> ip.isNotBlank() }
+            }?.takeIf { it.isNotEmpty() }
+            return remoteAdblock ?: dnsManager.getSelectedDnsServers(DnsProviderPreset.ADGUARD_DATA_SAVER)
+        }
+        return remote?.let {
+            listOf(it.primaryDns, it.secondaryDns).filter { ip -> ip.isNotBlank() }
+        }?.takeIf { it.isNotEmpty() } ?: dnsManager.getSelectedDnsServers(dnsPreset)
+    }
+
     suspend fun connectToServer(
         bearerToken: String,
         server: ServerItemDto,
         fallbackServers: List<ServerItemDto> = emptyList(),
-        dnsPreset: DnsProviderPreset = DnsProviderPreset.HYBRID
+        dnsPreset: DnsProviderPreset = DnsProviderPreset.HYBRID,
+        dataSaverEnabled: Boolean = true,
+        blockAdsTrackers: Boolean = true,
+        excludedPackages: Set<String> = emptySet()
     ): PeerAllocationResponse {
         activeBearerToken = bearerToken
+        lastDataSaverEnabled = dataSaverEnabled
+        lastBlockAdsTrackers = blockAdsTrackers
+        lastExcludedPackages = excludedPackages
         refreshRemoteVpnPolicies()
         val cfg = carrierOptimizer.currentSettings()
 
@@ -93,7 +125,8 @@ class TunnelController @Inject constructor(
                         request = PeerAllocationRequest(
                             serverId = candidate.id,
                             deviceFingerprint = deviceFingerprint,
-                            clientPublicKey = clientPubKey
+                            clientPublicKey = clientPubKey,
+                            dataSaverEnabled = dataSaverEnabled
                         )
                     )
                 }
@@ -101,9 +134,17 @@ class TunnelController @Inject constructor(
                 lastSyncedBytesTotal = -1L
 
                 val profile = carrierOptimizer.detectCurrentProfile()
-                val configuredDns = remoteDnsSettings?.let {
-                    listOf(it.primaryDns, it.secondaryDns).filter { ip -> ip.isNotBlank() }
-                }?.takeIf { it.isNotEmpty() } ?: dnsManager.getSelectedDnsServers(dnsPreset)
+                val configuredDns = resolveTunnelDns(dataSaverEnabled, blockAdsTrackers, dnsPreset)
+                val effectiveMtu = if (dataSaverEnabled) {
+                    cfg.saverMtu.coerceIn(1180, 1420)
+                } else {
+                    profile.recommendedMtu
+                }
+                val effectiveKeepalive = if (dataSaverEnabled) {
+                    cfg.saverKeepaliveSeconds.coerceIn(0, 300)
+                } else {
+                    profile.recommendedKeepaliveSec.coerceAtLeast(25)
+                }
 
                 ContextCompat.startForegroundService(
                     context,
@@ -114,11 +155,12 @@ class TunnelController @Inject constructor(
                     serverName = allocation.server.name,
                     assignedIpCidr = "${allocation.assignedIp}/32",
                     dnsServers = configuredDns,
-                    mtu = profile.recommendedMtu,
+                    mtu = effectiveMtu,
                     serverPublicKey = allocation.server.publicKey,
                     endpointHost = allocation.server.endpointHost,
                     endpointPort = allocation.server.udpPort,
-                    keepaliveSeconds = profile.recommendedKeepaliveSec.coerceAtLeast(25)
+                    keepaliveSeconds = effectiveKeepalive,
+                    excludedPackages = excludedPackages
                 )
 
                 runCatching { apiService.checkPublicIp().observedIp }
@@ -151,19 +193,32 @@ class TunnelController @Inject constructor(
         var attempt = 0
         while (attempt < maxAttempts) {
             try {
-                val configuredDns = remoteDnsSettings?.let {
-                    listOf(it.primaryDns, it.secondaryDns).filter { ip -> ip.isNotBlank() }
-                }?.takeIf { it.isNotEmpty() } ?: dnsManager.getSelectedDnsServers(DnsProviderPreset.HYBRID)
+                val configuredDns = resolveTunnelDns(
+                    dataSaverEnabled = lastDataSaverEnabled,
+                    blockAdsTrackers = lastBlockAdsTrackers,
+                    dnsPreset = DnsProviderPreset.HYBRID
+                )
+                val effectiveMtu = if (lastDataSaverEnabled) {
+                    cfg.saverMtu.coerceIn(1180, 1420)
+                } else {
+                    profile.recommendedMtu
+                }
+                val effectiveKeepalive = if (lastDataSaverEnabled) {
+                    cfg.saverKeepaliveSeconds.coerceIn(0, 300)
+                } else {
+                    profile.recommendedKeepaliveSec.coerceAtLeast(25)
+                }
 
                 wireGuardManager.connect(
                     serverName = allocation.server.name,
                     assignedIpCidr = "${allocation.assignedIp}/32",
                     dnsServers = configuredDns,
-                    mtu = profile.recommendedMtu,
+                    mtu = effectiveMtu,
                     serverPublicKey = allocation.server.publicKey,
                     endpointHost = allocation.server.endpointHost,
                     endpointPort = allocation.server.udpPort,
-                    keepaliveSeconds = profile.recommendedKeepaliveSec.coerceAtLeast(25)
+                    keepaliveSeconds = effectiveKeepalive,
+                    excludedPackages = lastExcludedPackages
                 )
                 return
             } catch (_: Throwable) {

@@ -48,14 +48,14 @@ export const SeoHead: React.FC<SeoHeadProps> = ({
       customTitle ||
       pageSeo?.title ||
       siteConfig?.seoDefaultTitle ||
-      'QuickConnect CM — Secure WireGuard VPN & 500 GB Service Allowance';
+      'QC VPN — Secure WireGuard VPN & 500 GB Service Allowance';
 
     const description =
       article?.metaDescription ||
       customDescription ||
       pageSeo?.description ||
       siteConfig?.seoDefaultDescription ||
-      'Protect your privacy on MTN Cameroon, Orange Cameroon, and public Wi-Fi with QuickConnect CM WireGuard VPN.';
+      'Protect your privacy on MTN Cameroon, Orange Cameroon, and public Wi-Fi with QC VPN WireGuard VPN.';
 
     const path = article?.canonicalPath || pageSeo?.canonicalPath || canonicalPath || '/';
     const canonicalUrl = `${baseUrl}${path.startsWith('/') ? path : `/${path}`}`;
@@ -80,7 +80,7 @@ export const SeoHead: React.FC<SeoHeadProps> = ({
     const orgSchema = {
       '@context': 'https://schema.org',
       '@type': 'Organization',
-      name: siteConfig?.structuredDataOrgName || 'QuickConnect CM',
+      name: siteConfig?.structuredDataOrgName || 'QC VPN',
       url: baseUrl,
       email: siteConfig?.contactEmail || 'support@quickconnectcm.online',
       logo: `${baseUrl}/pwa-192x192.png`,
@@ -89,7 +89,7 @@ export const SeoHead: React.FC<SeoHeadProps> = ({
     const appSchema = {
       '@context': 'https://schema.org',
       '@type': 'SoftwareApplication',
-      name: siteConfig?.siteName || 'QuickConnect CM',
+      name: siteConfig?.siteName || 'QC VPN',
       applicationCategory: 'SecurityApplication',
       operatingSystem: 'Android, Web, PWA',
       url: baseUrl,
@@ -130,7 +130,7 @@ export const SeoHead: React.FC<SeoHeadProps> = ({
         },
         publisher: {
           '@type': 'Organization',
-          name: siteConfig?.structuredDataOrgName || 'QuickConnect CM',
+          name: siteConfig?.structuredDataOrgName || 'QC VPN',
         },
         datePublished: article.publishedAt,
         dateModified: article.updatedAt || article.publishedAt,

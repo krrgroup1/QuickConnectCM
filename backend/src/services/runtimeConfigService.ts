@@ -381,7 +381,7 @@ export async function getAdminRuntimeConfigView(
     smtpFrom:
       row?.smtpFrom?.trim() ||
       process.env.SMTP_FROM?.trim() ||
-      'QuickConnect CM <no-reply@quickconnectcm.online>',
+      'QC VPN <no-reply@quickconnectcm.online>',
     updatedAt: row?.updatedAt ? row.updatedAt.toISOString() : null,
     secrets: {
       DATABASE_URL: buildSecretMeta(process.env.DATABASE_URL, row?.databaseUrlEncrypted, true),
@@ -438,7 +438,7 @@ export async function getEffectiveEmailConfigSafe(): Promise<{
     smtpUser: process.env.SMTP_USER?.trim() || '',
     smtpPassword: process.env.SMTP_PASSWORD?.trim() || '',
     smtpFrom:
-      process.env.SMTP_FROM?.trim() || 'QuickConnect CM <no-reply@quickconnectcm.online>',
+      process.env.SMTP_FROM?.trim() || 'QC VPN <no-reply@quickconnectcm.online>',
     resendApiKey: process.env.RESEND_API_KEY?.trim() || '',
   };
   if (!isNeonConfigured()) return envFallback;
@@ -620,8 +620,8 @@ export async function updateRuntimePlatformConfig(
     input.smtpUser !== undefined ? input.smtpUser.trim() : existing?.smtpUser || '';
   const smtpFrom =
     input.smtpFrom !== undefined
-      ? input.smtpFrom.trim() || 'QuickConnect CM <no-reply@quickconnectcm.online>'
-      : existing?.smtpFrom || 'QuickConnect CM <no-reply@quickconnectcm.online>';
+      ? input.smtpFrom.trim() || 'QC VPN <no-reply@quickconnectcm.online>'
+      : existing?.smtpFrom || 'QC VPN <no-reply@quickconnectcm.online>';
 
   if (input.smtpHost !== undefined) changedFields.push('SMTP_HOST');
   if (input.smtpUser !== undefined) changedFields.push('SMTP_USER');

@@ -43,7 +43,7 @@ app.use('/api/v1', createApiV1Router(path.resolve(__dirname, '../..')));
 const port = Number(process.env.PORT || 3000);
 if (process.env.NODE_ENV !== 'test') {
   app.listen(port, '0.0.0.0', () => {
-    logger.info({ port }, 'QuickConnect CM Neon Cloud Backend listening');
+    logger.info({ port }, 'QC VPN Neon Cloud Backend listening');
   });
 }
 

@@ -647,7 +647,10 @@ test('enforces authentication and RBAC on Developer Portal, Gateway, Test Email,
   const fs = await import('node:fs');
   const path = await import('node:path');
 
-  const mig4Path = path.resolve('backend/src/database/migrations/0004_messy_switch.sql');
+  const migrationsDir = path.resolve('backend/src/database/migrations');
+  const mig4File = fs.readdirSync(migrationsDir).find((f) => f.startsWith('0004_') && f.endsWith('.sql'));
+  assert.ok(mig4File, 'Migration 0004_*.sql should exist');
+  const mig4Path = path.join(migrationsDir, mig4File);
   assert.equal(fs.existsSync(mig4Path), true);
   const mig4Sql = fs.readFileSync(mig4Path, 'utf8');
   for (const tbl of [
@@ -671,6 +674,21 @@ test('enforces authentication and RBAC on Developer Portal, Gateway, Test Email,
     const address = server.address();
     assert.ok(address && typeof address === 'object');
     const baseUrl = `http://127.0.0.1:${address.port}`;
+
+    // CORS preflight allows X-API-Key, X-Cron-Secret, and Idempotency-Key for cross-origin client apps
+    const preflightRes = await fetch(`${baseUrl}/api/v1/dev/whoami`, {
+      method: 'OPTIONS',
+      headers: {
+        Origin: 'https://quickconnectcm.online',
+        'Access-Control-Request-Method': 'GET',
+        'Access-Control-Request-Headers': 'X-API-Key, Content-Type',
+      },
+    });
+    assert.equal(preflightRes.status, 204);
+    const allowedHeaders = preflightRes.headers.get('access-control-allow-headers') || '';
+    assert.match(allowedHeaders, /X-API-Key/i);
+    assert.match(allowedHeaders, /X-Cron-Secret/i);
+    assert.match(allowedHeaders, /Idempotency-Key/i);
 
     // External Developer API Gateway rejects missing / malformed API keys cleanly
     const whoamiMissing = await fetch(`${baseUrl}/api/v1/dev/whoami`);
@@ -733,8 +751,22 @@ test('enforces authentication and RBAC on Developer Portal, Gateway, Test Email,
   }
 });
 
+test('Data Saver migration is idempotent and adblock-dns script stays scoped to wg0', async () => {
+  const fs = await import('node:fs');
+  const migrationSql = fs.readFileSync(
+    'backend/src/database/migrations/0005_data_saver_mode.sql',
+    'utf8',
+  );
+  assert.match(migrationSql, /ADD COLUMN IF NOT EXISTS "data_saver_default_enabled"/);
+  assert.match(migrationSql, /ADD COLUMN IF NOT EXISTS "saver_keepalive_seconds"/);
+  assert.match(migrationSql, /ADD COLUMN IF NOT EXISTS "saver_mtu"/);
+  assert.match(migrationSql, /ADD COLUMN IF NOT EXISTS "block_ads_trackers_enabled"/);
+  assert.match(migrationSql, /ADD COLUMN IF NOT EXISTS "adblock_dns_primary"/);
+  assert.match(migrationSql, /ADD COLUMN IF NOT EXISTS "adblock_dns_secondary"/);
 
-
-
-
-
+  const script = fs.readFileSync('infrastructure/wireguard/adblock-dns.sh', 'utf8');
+  assert.match(script, /interface=\$\{WG_IFACE\}/);
+  assert.match(script, /listen-address=\$\{WG_DNS_IP\}/);
+  assert.match(script, /bind-interfaces/);
+  assert.match(script, /except-interface=eth0/);
+});

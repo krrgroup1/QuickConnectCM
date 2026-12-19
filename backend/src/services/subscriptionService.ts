@@ -232,7 +232,7 @@ export async function sendSubscriptionNotification(
         bodyText: params.body,
         senderNameOverride: cfg?.senderName,
         senderEmailOverride: cfg?.senderEmail,
-        ctaLabel: 'Open QuickConnect CM Portal',
+        ctaLabel: 'Open QC VPN Portal',
         ctaPath: '/login',
       });
       deliveryStatus = sendRes.sent
@@ -697,7 +697,7 @@ export async function sweepExpiredEntitlements(db: AppDatabase): Promise<{
         userId: trial.userId,
         eventType: 'trial_expired',
         title: 'Free Trial Expired — Service Paused',
-        body: 'Your QuickConnect CM free trial has expired and all VPN connections have stopped until you upgrade to a subscription plan.',
+        body: 'Your QC VPN free trial has expired and all VPN connections have stopped until you upgrade to a subscription plan.',
         metadata: { trialId: trial.id, revokedPeers: rev.revokedCount },
       });
       await writeSubscriptionAudit(db, {
@@ -734,7 +734,7 @@ export async function sweepExpiredEntitlements(db: AppDatabase): Promise<{
       userId: trial.userId,
       eventType: 'trial_expiring',
       title: 'Action Required: Your Free Trial Will Soon Expire',
-      body: `Your QuickConnect CM free trial expires in ${clock.hoursRemaining} hours (${clock.daysRemaining} day(s) remaining) on ${trial.expiresAt.toUTCString()}. Renew or choose a paid plan now so your VPN access does not stop.`,
+      body: `Your QC VPN free trial expires in ${clock.hoursRemaining} hours (${clock.daysRemaining} day(s) remaining) on ${trial.expiresAt.toUTCString()}. Renew or choose a paid plan now so your VPN access does not stop.`,
       metadata: { trialId: trial.id, expiresAt: trial.expiresAt.toISOString() },
     });
     remindersSent += 1;
@@ -769,7 +769,7 @@ export async function sweepExpiredEntitlements(db: AppDatabase): Promise<{
       userId: sub.userId,
       eventType: 'subscription_expiring',
       title: `Renewal Alert: Your ${planName} Plan Will Soon Expire`,
-      body: `Your QuickConnect CM "${planName}" subscription expires in ${clock.daysRemaining} day(s) (${clock.hoursRemaining} hours) on ${sub.expiresAt.toUTCString()}. When your plan expires, all VPN tunnels and Developer API keys stop automatically until you renew or upgrade.`,
+      body: `Your QC VPN "${planName}" subscription expires in ${clock.daysRemaining} day(s) (${clock.hoursRemaining} hours) on ${sub.expiresAt.toUTCString()}. When your plan expires, all VPN tunnels and Developer API keys stop automatically until you renew or upgrade.`,
       metadata: {
         subscriptionId: sub.id,
         planId: sub.planId,
@@ -815,7 +815,7 @@ export async function sweepExpiredEntitlements(db: AppDatabase): Promise<{
         userId: sub.userId,
         eventType: 'subscription_expired',
         title: 'Plan Expired — All VPN & API Activity Stopped',
-        body: 'Your QuickConnect CM subscription has expired. All active WireGuard connections and Developer API keys have been paused until you submit a renewal or upgrade payment.',
+        body: 'Your QC VPN subscription has expired. All active WireGuard connections and Developer API keys have been paused until you submit a renewal or upgrade payment.',
         metadata: { subscriptionId: sub.id, expiresAt: sub.expiresAt.toISOString() },
       });
       await writeSubscriptionAudit(db, {
@@ -942,7 +942,7 @@ export async function activateFreeTrialForUser(
       userId: params.userId,
       eventType: 'trial_activated',
       title: `${trialDays}-Day Free Trial Activated`,
-      body: `Your ${trialDays}-day QuickConnect CM free trial is active until ${expiresAt.toUTCString()}.`,
+      body: `Your ${trialDays}-day QC VPN free trial is active until ${expiresAt.toUTCString()}.`,
       metadata: { trialId: trial.id, expiresAt: expiresAt.toISOString(), durationDays: trialDays },
       skipLiveEmail: true,
     });
@@ -963,7 +963,7 @@ export async function activateFreeTrialForUser(
     void sendTransactionalEmail({
       to: params.actor.email,
       subject: `${trialDays}-Day Free Trial Activated`,
-      bodyText: `Your ${trialDays}-day QuickConnect CM free trial is active until ${expiresAt.toUTCString()}.`,
+      bodyText: `Your ${trialDays}-day QC VPN free trial is active until ${expiresAt.toUTCString()}.`,
     }).catch(() => undefined);
   }
   return txOutcome;
@@ -1364,7 +1364,7 @@ export async function reviewPaymentSubmission(
         submission: updatedSubm,
         subscription: updatedSub,
         approval,
-        emailSubject: 'Payment Rejected — QuickConnect CM',
+        emailSubject: 'Payment Rejected — QC VPN',
         emailBody: `Your payment (${subm.transactionReference}) for ${plan.name} was rejected: ${reason}`,
       };
     }

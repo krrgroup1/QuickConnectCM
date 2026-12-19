@@ -38,7 +38,7 @@ export async function sendTransactionalEmail(params: {
 
   const fromHeader =
     params.senderEmailOverride && params.senderEmailOverride.includes('@')
-      ? `${params.senderNameOverride || 'QuickConnect CM'} <${params.senderEmailOverride.trim()}>`
+      ? `${params.senderNameOverride || 'QC VPN'} <${params.senderEmailOverride.trim()}>`
       : emailCfg.smtpFrom;
 
   const baseAppUrl = (runtimeSnapshot.appUrl || 'https://quickconnectcm.online').replace(/\/+$/, '');
@@ -49,11 +49,11 @@ export async function sendTransactionalEmail(params: {
   const html = [
     '<div style="font-family: -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif; background:#0B0D10; color:#F4F4F5; padding:24px;">',
     '  <div style="max-width:560px; margin:0 auto; background:#12161C; border:1px solid #27272A; border-radius:12px; padding:24px;">',
-    '    <div style="font-size:16px; font-weight:700; color:#F97316; margin-bottom:12px;">QuickConnect CM</div>',
+    '    <div style="font-size:16px; font-weight:700; color:#F97316; margin-bottom:12px;">QC VPN</div>',
     `    <h2 style="font-size:18px; color:#FFFFFF; margin:0 0 12px;">${escapeHtml(params.subject)}</h2>`,
     `    <p style="font-size:14px; line-height:1.6; color:#D4D4D8; white-space:pre-line;">${escapeHtml(params.bodyText)}</p>`,
     `    <div style="margin-top:20px;"><a href="${escapeHtml(ctaUrl)}" style="display:inline-block; background:#F97316; color:#FFFFFF; text-decoration:none; padding:10px 18px; border-radius:8px; font-size:14px; font-weight:600;">${escapeHtml(params.ctaLabel || 'Manage Subscription & Renew')}</a></div>`,
-    `    <p style="font-size:11px; color:#71717A; margin-top:24px; border-top:1px solid #27272A; padding-top:12px;">QuickConnect CM · ${escapeHtml(baseAppUrl)} · Automatic billing & security notice</p>`,
+    `    <p style="font-size:11px; color:#71717A; margin-top:24px; border-top:1px solid #27272A; padding-top:12px;">QC VPN · ${escapeHtml(baseAppUrl)} · Automatic billing & security notice</p>`,
     '  </div>',
     '</div>',
   ].join('\n');

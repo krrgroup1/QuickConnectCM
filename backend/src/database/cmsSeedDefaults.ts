@@ -29,7 +29,7 @@ export const DEFAULT_FEATURES: SiteFeatureItem[] = [
     category: 'Key Isolation',
     title: 'Hardware Keystore Private Keys',
     description:
-      'Your WireGuard private key is generated directly inside Android Keystore (AES-256-GCM sealed) and never transmitted to or stored on QuickConnect CM servers.',
+      'Your WireGuard private key is generated directly inside Android Keystore (AES-256-GCM sealed) and never transmitted to or stored on QC VPN servers.',
   },
   {
     category: 'Cameroon Networks',
@@ -80,7 +80,7 @@ export const DEFAULT_HOW_IT_WORKS: SiteHowItWorksStep[] = [
     stepNumber: 4,
     title: 'Connect on Android WireGuard',
     description:
-      'Download the native QuickConnect CM Android client, select an operational server, and confirm the closed green padlock once the WireGuard handshake succeeds.',
+      'Download the native QC VPN Android client, select an operational server, and confirm the closed green padlock once the WireGuard handshake succeeds.',
   },
 ];
 
@@ -114,15 +114,15 @@ export const DEFAULT_SECURITY_HIGHLIGHTS: SiteFeatureItem[] = [
 export const DEFAULT_FAQS: SiteFaqItem[] = [
   {
     category: 'General',
-    question: 'What is QuickConnect CM?',
+    question: 'What is QC VPN?',
     answer:
-      'QuickConnect CM is a WireGuard VPN service and Android client engineered for reliable encrypted internet access on MTN Cameroon, Orange Cameroon, and Wi-Fi networks, backed by transparent server-enforced data allowances.',
+      'QC VPN is a WireGuard VPN service and Android client engineered for reliable encrypted internet access on MTN Cameroon, Orange Cameroon, and Wi-Fi networks, backed by transparent server-enforced data allowances.',
   },
   {
     category: 'Technology',
     question: 'How does WireGuard work?',
     answer:
-      'WireGuard creates a lightweight encrypted tunnel between your Android device and an authorized QuickConnect CM server over UDP (default port 51820). Your device generates cryptographic keys locally and exchanges only its public key with the control plane.',
+      'WireGuard creates a lightweight encrypted tunnel between your Android device and an authorized QC VPN server over UDP (default port 51820). Your device generates cryptographic keys locally and exchanges only its public key with the control plane.',
   },
   {
     category: 'Data & Carriers',
@@ -134,13 +134,13 @@ export const DEFAULT_FAQS: SiteFaqItem[] = [
     category: '500 GB Package',
     question: 'Does the 500 GB package consume mobile data?',
     answer:
-      'Yes, when you connect over MTN Cameroon or Orange Cameroon mobile data, your carrier counts every encrypted byte sent through the tunnel plus minor WireGuard protocol overhead. The 500 GB package is the QuickConnect CM server-side VPN service allowance—not 500 GB of operator-funded mobile data from a 50 MB bundle unless a separate sponsored-data agreement applies.',
+      'Yes, when you connect over MTN Cameroon or Orange Cameroon mobile data, your carrier counts every encrypted byte sent through the tunnel plus minor WireGuard protocol overhead. The 500 GB package is the QC VPN server-side VPN service allowance—not 500 GB of operator-funded mobile data from a 50 MB bundle unless a separate sponsored-data agreement applies.',
   },
   {
     category: 'Cameroon Networks',
     question: 'Does it work with MTN and Orange Cameroon?',
     answer:
-      'Yes. QuickConnect CM detects active SIM data carriers (MTN Cameroon MCC/MNC 624/01 and Orange Cameroon 624/02), applies configurable MTU and persistent keepalive defaults, and supports automatic reconnection during 3G/4G/Wi-Fi handovers.',
+      'Yes. QC VPN detects active SIM data carriers (MTN Cameroon MCC/MNC 624/01 and Orange Cameroon 624/02), applies configurable MTU and persistent keepalive defaults, and supports automatic reconnection during 3G/4G/Wi-Fi handovers.',
   },
   {
     category: 'Billing',
@@ -188,7 +188,7 @@ export const DEFAULT_FAQS: SiteFaqItem[] = [
 
 export const DEFAULT_ANDROID_DATA_SAFETY: string[] = [
   'Encrypted in transit: All API calls use HTTPS TLS and VPN tunnel traffic uses WireGuard ChaCha20-Poly1305.',
-  'No browsing logs: QuickConnect CM does not log visited websites, destination IP payloads, or browsing history.',
+  'No browsing logs: QC VPN does not log visited websites, destination IP payloads, or browsing history.',
   'Device identifier & email: Used strictly for Argon2id authentication, single-trial abuse prevention, and device cap enforcement.',
   'Bandwidth counters only: Aggregate upload/download byte counts per subscription are stored to enforce transparent 500 GB allowances.',
   'Account deletion: Users can request full account and peer deletion through support or the account portal.',
@@ -196,21 +196,21 @@ export const DEFAULT_ANDROID_DATA_SAFETY: string[] = [
 
 export const DEFAULT_PAGE_SEO: Record<string, PageSeoConfig> = {
   home: {
-    title: 'QuickConnect CM — Secure WireGuard VPN & 500 GB Service Allowance',
+    title: 'QC VPN — Secure WireGuard VPN & 500 GB Service Allowance',
     description:
-      'Protect your privacy on MTN Cameroon, Orange Cameroon, and public Wi-Fi with QuickConnect CM WireGuard VPN and transparent 500 GB data packages.',
+      'Protect your privacy on MTN Cameroon, Orange Cameroon, and public Wi-Fi with QC VPN WireGuard VPN and transparent 500 GB data packages.',
     canonicalPath: '/',
   },
   about: {
-    title: 'About QuickConnect CM — Transparent WireGuard VPN Engineering',
+    title: 'About QC VPN — Transparent WireGuard VPN Engineering',
     description:
-      'Learn how QuickConnect CM separates encrypted WireGuard routing from Neon-backed billing and protects Android users in Cameroon.',
+      'Learn how QC VPN separates encrypted WireGuard routing from Neon-backed billing and protects Android users in Cameroon.',
     canonicalPath: '/about',
   },
   features: {
     title: 'VPN Features — WireGuard, Keystore Isolation & Carrier Handover',
     description:
-      'Explore QuickConnect CM features: Curve25519 key isolation, MTN & Orange handover resilience, 500 GB quota telemetry, and public Wi-Fi protection.',
+      'Explore QC VPN features: Curve25519 key isolation, MTN & Orange handover resilience, 500 GB quota telemetry, and public Wi-Fi protection.',
     canonicalPath: '/features',
   },
   servers: {
@@ -220,60 +220,60 @@ export const DEFAULT_PAGE_SEO: Record<string, PageSeoConfig> = {
     canonicalPath: '/servers',
   },
   pricing: {
-    title: 'Pricing & 500 GB Package — QuickConnect CM Subscriptions',
+    title: 'Pricing & 500 GB Package — QC VPN Subscriptions',
     description:
       'Compare flexible VPN plans including the 500 GB monthly service allowance package with XAF, USD, and EUR support via MoMo & Orange Money.',
     canonicalPath: '/pricing',
   },
   'how-it-works': {
-    title: 'How QuickConnect CM Works — 500 GB Allowance & Setup Guide',
+    title: 'How QC VPN Works — 500 GB Allowance & Setup Guide',
     description:
-      'Understand how QuickConnect CM WireGuard tunneling works, what the 500 GB service allowance covers, and how to connect on Android.',
+      'Understand how QC VPN WireGuard tunneling works, what the 500 GB service allowance covers, and how to connect on Android.',
     canonicalPath: '/how-it-works',
   },
   'android-app': {
-    title: 'Download Android App — QuickConnect CM WireGuard Client',
+    title: 'Download Android App — QC VPN WireGuard Client',
     description:
-      'Install the QuickConnect CM Android app featuring verified padlock tunnel verification, live data tracking, and Keystore security.',
+      'Install the QC VPN Android app featuring verified padlock tunnel verification, live data tracking, and Keystore security.',
     canonicalPath: '/android-app',
   },
   blog: {
-    title: 'VPN Security & Mobile Data Knowledge Centre — QuickConnect CM',
+    title: 'VPN Security & Mobile Data Knowledge Centre — QC VPN',
     description:
       'Original technical articles on WireGuard encryption, public Wi-Fi safety, Android VPN security, and MTN/Orange mobile data consumption.',
     canonicalPath: '/blog',
   },
   faq: {
-    title: 'Frequently Asked Questions — QuickConnect CM',
+    title: 'Frequently Asked Questions — QC VPN',
     description:
-      'Clear answers about QuickConnect CM, WireGuard, the 500 GB service allowance, MTN MoMo, Orange Money, and 7-day trials.',
+      'Clear answers about QC VPN, WireGuard, the 500 GB service allowance, MTN MoMo, Orange Money, and 7-day trials.',
     canonicalPath: '/faq',
   },
   contact: {
-    title: 'Contact Support — QuickConnect CM',
+    title: 'Contact Support — QC VPN',
     description:
-      'Reach the QuickConnect CM engineering and billing support team for account help, manual payment queries, or carrier partnerships.',
+      'Reach the QC VPN engineering and billing support team for account help, manual payment queries, or carrier partnerships.',
     canonicalPath: '/contact',
   },
   privacy: {
-    title: 'Privacy Policy — QuickConnect CM',
-    description: 'Read QuickConnect CM’s zero-browsing-log privacy policy and data protection practices.',
+    title: 'Privacy Policy — QC VPN',
+    description: 'Read QC VPN’s zero-browsing-log privacy policy and data protection practices.',
     canonicalPath: '/privacy',
   },
   terms: {
-    title: 'Terms & Conditions — QuickConnect CM',
-    description: 'Review QuickConnect CM terms of service, legitimate use rules, and service disclaimers.',
+    title: 'Terms & Conditions — QC VPN',
+    description: 'Review QC VPN terms of service, legitimate use rules, and service disclaimers.',
     canonicalPath: '/terms',
   },
   refund: {
-    title: 'Refund & Subscription Policy — QuickConnect CM',
-    description: 'Understand QuickConnect CM refund rules, manual payment verification, and renewals.',
+    title: 'Refund & Subscription Policy — QC VPN',
+    description: 'Understand QC VPN refund rules, manual payment verification, and renewals.',
     canonicalPath: '/refund',
   },
 };
 
 export const DEFAULT_POLICIES = {
-  privacyPolicyBody: `QuickConnect CM respects user privacy and enforces strict data minimization.
+  privacyPolicyBody: `QC VPN respects user privacy and enforces strict data minimization.
 
 1. Data We Do NOT Collect:
    - We do not log destination websites, browsing history, HTTP URLs, or DNS query contents inside the VPN tunnel.
@@ -291,11 +291,11 @@ export const DEFAULT_POLICIES = {
 4. Data Retention & Deletion:
    - Audit logs and billing records follow our configured retention schedule. Users may request account deletion via Contact Support.`,
 
-  termsBody: `By creating an account or connecting to QuickConnect CM, you agree to these Terms and Conditions:
+  termsBody: `By creating an account or connecting to QC VPN, you agree to these Terms and Conditions:
 
 1. Legitimate VPN Service:
-   - QuickConnect CM provides encrypted WireGuard VPN connectivity backed by server-enforced service allowances (such as our 500 GB package).
-   - QuickConnect CM does not claim to bypass mobile operator billing, inject unauthorized free data on MTN Cameroon or Orange Cameroon, or convert a 50 MB operator bundle into 500 GB of operator connectivity.
+   - QC VPN provides encrypted WireGuard VPN connectivity backed by server-enforced service allowances (such as our 500 GB package).
+   - QC VPN does not claim to bypass mobile operator billing, inject unauthorized free data on MTN Cameroon or Orange Cameroon, or convert a 50 MB operator bundle into 500 GB of operator connectivity.
 
 2. Account & Subscription Rules:
    - Manual payments (MTN Mobile Money, Orange Money, international transfers) require Super Admin verification before subscription access activates.
@@ -304,7 +304,7 @@ export const DEFAULT_POLICIES = {
 3. Service Availability:
    - Only verified operational servers shown online in our backend are available for tunnel connections.`,
 
-  refundPolicyBody: `QuickConnect CM offers a 7-day Free Trial on eligible accounts so users can evaluate stability and speed on MTN Cameroon, Orange Cameroon, or Wi-Fi prior to purchasing a paid subscription.
+  refundPolicyBody: `QC VPN offers a 7-day Free Trial on eligible accounts so users can evaluate stability and speed on MTN Cameroon, Orange Cameroon, or Wi-Fi prior to purchasing a paid subscription.
 
 1. Rejected Manual Payments:
    - If a manual payment submission is rejected because a transfer failed or cannot be verified, no subscription charge is recorded as approved. If you sent funds in error, contact support with your transaction receipt within 7 days.
@@ -317,7 +317,7 @@ export const DEFAULT_POLICIES = {
 - Paid Plans & 500 GB Allowance: Activated strictly upon Super Admin approval of a verified payment submission.
 - Automatic Expiry & Quota Enforcement: When a subscription reaches its expiration timestamp or 100% of its non-unlimited data allowance, active WireGuard peers are updated or revoked according to the plan's enforcement policy.`,
 
-  acceptableUsePolicyBody: `Users may not use QuickConnect CM to distribute malware, conduct unauthorized network scanning, launch denial-of-service attacks, send bulk spam, infringe copyright, or circumvent lawful operator billing mechanisms. Violations result in immediate entitlement revocation.`,
+  acceptableUsePolicyBody: `Users may not use QC VPN to distribute malware, conduct unauthorized network scanning, launch denial-of-service attacks, send bulk spam, infringe copyright, or circumvent lawful operator billing mechanisms. Violations result in immediate entitlement revocation.`,
 
   cookiePolicyBody: `Essential browser storage is used strictly to preserve session UI state and consent preferences. Public educational pages may load optional analytics or Google AdSense scripts only in compliance with regional consent laws.`,
 };
@@ -334,7 +334,7 @@ export const DEFAULT_BLOG_ARTICLES = [
     featured: true,
     coverImageUrl: '/src/assets/images/hero_vpn_shield_1797512083562.jpg',
     imageAltText: 'Encrypted fiber optic network vault representing VPN tunneling',
-    metaTitle: 'What Is a VPN and How Does It Work? | QuickConnect CM',
+    metaTitle: 'What Is a VPN and How Does It Work? | QC VPN',
     metaDescription:
       'Learn how a VPN creates an encrypted tunnel between your Android phone and a VPN server, protecting Wi-Fi and mobile traffic.',
     canonicalPath: '/blog/what-is-a-vpn-and-how-does-it-work',
@@ -366,13 +366,13 @@ A VPN creates a secure, encrypted software network interface on your device (usi
     slug: 'understanding-wireguard-vpn-technology',
     title: 'Understanding WireGuard VPN Technology: Speed, Battery & Cryptography',
     excerpt:
-      'Why QuickConnect CM chose WireGuard over legacy OpenVPN and IPSec protocols—especially on budget Android smartphones and high-latency cellular links.',
+      'Why QC VPN chose WireGuard over legacy OpenVPN and IPSec protocols—especially on budget Android smartphones and high-latency cellular links.',
     category: 'Cryptography',
     readingMinutes: 6,
     featured: true,
     coverImageUrl: '/src/assets/images/article_wireguard_crypto_1797512085510.jpg',
     imageAltText: 'Hardware security microchip and titanium padlock illustrating WireGuard cryptography',
-    metaTitle: 'Understanding WireGuard VPN Technology | QuickConnect CM',
+    metaTitle: 'Understanding WireGuard VPN Technology | QC VPN',
     metaDescription:
       'Discover how WireGuard uses Curve25519, ChaCha20, and minimal code footprint for faster handshakes and better Android battery life.',
     canonicalPath: '/blog/understanding-wireguard-vpn-technology',
@@ -392,9 +392,9 @@ Older VPN protocols such as OpenVPN and IPSec rely on hundreds of thousands of l
 
 With WireGuard, sessions are bound to **Cryptokey Routing** rather than brittle TCP connections. When your Android phone moves from a home Wi-Fi router onto an MTN or Orange LTE tower, your WireGuard public key identity stays intact while the endpoint seamlessly updates its roaming IP address—preventing long manual reconnect loops.
 
-## Hardware Keystore Protection in QuickConnect CM
+## Hardware Keystore Protection in QC VPN
 
-In QuickConnect CM, the WireGuard Curve25519 private key is generated directly inside your phone and protected with **Android Keystore AES-256-GCM**. Even our cloud servers only ever see your public key.`,
+In QC VPN, the WireGuard Curve25519 private key is generated directly inside your phone and protected with **Android Keystore AES-256-GCM**. Even our cloud servers only ever see your public key.`,
   },
   {
     id: 'art-public-wifi',
@@ -407,13 +407,13 @@ In QuickConnect CM, the WireGuard Curve25519 private key is generated directly i
     featured: false,
     coverImageUrl: '/src/assets/images/hero_vpn_shield_1797512083562.jpg',
     imageAltText: 'Encrypted network shield protecting public Wi-Fi connections',
-    metaTitle: 'How to Protect Your Privacy on Public Wi-Fi | QuickConnect CM',
+    metaTitle: 'How to Protect Your Privacy on Public Wi-Fi | QC VPN',
     metaDescription:
       'Learn how to stay safe on free Wi-Fi hotspots using WireGuard encryption, DNS leak protection, and verified Android padlock checks.',
     canonicalPath: '/blog/how-to-protect-your-privacy-on-public-wifi',
     internalLinksJson: [
       { label: 'VPN Security for Android Users', slug: 'vpn-security-for-android-users' },
-      { label: 'How to Install and Use QuickConnect CM', slug: 'how-to-install-and-use-quickconnect-cm' },
+      { label: 'How to Install and Use QC VPN', slug: 'how-to-install-and-use-quickconnect-cm' },
     ],
     contentMarkdown: `## The Hidden Risks of Open Wi-Fi Networks
 
@@ -421,7 +421,7 @@ Open Wi-Fi networks in airports, universities, restaurants, and hotels often lac
 
 ## Essential Habits on Public Wi-Fi
 
-1. **Enable Your VPN Before Signing Into Apps:** Wait until the QuickConnect CM padlock turns locked green, confirming an active WireGuard handshake and DNS routing.
+1. **Enable Your VPN Before Signing Into Apps:** Wait until the QC VPN padlock turns locked green, confirming an active WireGuard handshake and DNS routing.
 2. **Verify Encrypted DNS:** Use trusted DNS resolvers (\`1.1.1.1\` / \`9.9.9.9\` or DNS-over-HTTPS) configured inside the tunnel so hotspot routers cannot log or redirect domain lookups.
 3. **Disable Auto-Join on Unknown SSIDs:** Prevent your phone from silently reconnecting to open networks with generic names.
 4. **Use HTTPS & App Lock:** Always verify padlock security both on your VPN status and inside web browsers.`,
@@ -437,13 +437,13 @@ Open Wi-Fi networks in airports, universities, restaurants, and hotels often lac
     featured: false,
     coverImageUrl: '/src/assets/images/article_wireguard_crypto_1797512085510.jpg',
     imageAltText: 'Android hardware keystore security microchip visualization',
-    metaTitle: 'VPN Security for Android Users | QuickConnect CM',
+    metaTitle: 'VPN Security for Android Users | QC VPN',
     metaDescription:
       'Understand Android VpnService permissions, Keystore private key protection, Always-On VPN settings, and honest tunnel verification.',
     canonicalPath: '/blog/vpn-security-for-android-users',
     internalLinksJson: [
       { label: 'Understanding WireGuard VPN Technology', slug: 'understanding-wireguard-vpn-technology' },
-      { label: 'How to Install and Use QuickConnect CM', slug: 'how-to-install-and-use-quickconnect-cm' },
+      { label: 'How to Install and Use QC VPN', slug: 'how-to-install-and-use-quickconnect-cm' },
     ],
     contentMarkdown: `## How Android Regulates VPN Apps
 
@@ -451,11 +451,11 @@ Android isolates VPN routing behind system-level consent (\`VpnService.prepare()
 
 ## Always-On VPN & Block Connections Without VPN
 
-Android 8+ includes native **Always-On VPN** and **Block connections without VPN** controls inside System Settings → Network & Internet → VPN. Pairing those OS controls with QuickConnect CM ensures apps cannot silently fall back onto unencrypted Wi-Fi during a momentary drop.
+Android 8+ includes native **Always-On VPN** and **Block connections without VPN** controls inside System Settings → Network & Internet → VPN. Pairing those OS controls with QC VPN ensures apps cannot silently fall back onto unencrypted Wi-Fi during a momentary drop.
 
 ## Honest Connection Status Verification
 
-Never trust a VPN app that flashes "Connected" simply because you tapped a button. QuickConnect CM verifies Android's \`TRANSPORT_VPN\` capability and a real WireGuard cryptographic handshake before displaying the locked green padlock.`,
+Never trust a VPN app that flashes "Connected" simply because you tapped a button. QC VPN verifies Android's \`TRANSPORT_VPN\` capability and a real WireGuard cryptographic handshake before displaying the locked green padlock.`,
   },
   {
     id: 'art-mobile-data',
@@ -468,7 +468,7 @@ Never trust a VPN app that flashes "Connected" simply because you tapped a butto
     featured: false,
     coverImageUrl: '/src/assets/images/network_cameroon_bridge_1797512084358.jpg',
     imageAltText: 'Cellular radio towers bridged into an encrypted VPN tunnel',
-    metaTitle: 'Mobile Data Consumption When Using a VPN | QuickConnect CM',
+    metaTitle: 'Mobile Data Consumption When Using a VPN | QC VPN',
     metaDescription:
       'Learn how WireGuard packet overhead impacts mobile data consumption and how to manage your bundle wisely.',
     canonicalPath: '/blog/understanding-mobile-data-consumption-when-using-a-vpn',
@@ -482,11 +482,11 @@ Yes—modestly. Every VPN wraps your original IP packet inside an encrypted tran
 
 ## Why Background Apps Drain Bundles Faster Than VPN Overhead
 
-Most unexpected data consumption on Android comes from automatic video autoplay, Play Store updates, cloud photo backups, and speed-test apps—not WireGuard headers. QuickConnect CM bounds built-in diagnostic speed checks to small footprints so testing connectivity never burns hundreds of megabytes unintentionally.
+Most unexpected data consumption on Android comes from automatic video autoplay, Play Store updates, cloud photo backups, and speed-test apps—not WireGuard headers. QC VPN bounds built-in diagnostic speed checks to small footprints so testing connectivity never burns hundreds of megabytes unintentionally.
 
 ## Tracking Real Tunnel Usage
 
-QuickConnect CM records actual upload and download bytes across our WireGuard interfaces so you can inspect real MB and GB usage directly inside your account portal and Android screen.`,
+QC VPN records actual upload and download bytes across our WireGuard interfaces so you can inspect real MB and GB usage directly inside your account portal and Android screen.`,
   },
   {
     id: 'art-mtn-orange-cm',
@@ -499,7 +499,7 @@ QuickConnect CM records actual upload and download bytes across our WireGuard in
     featured: true,
     coverImageUrl: '/src/assets/images/network_cameroon_bridge_1797512084358.jpg',
     imageAltText: 'Cameroon mobile network towers connecting over encrypted tunnel bridge',
-    metaTitle: 'MTN and Orange Mobile Network Connectivity Guide | QuickConnect CM',
+    metaTitle: 'MTN and Orange Mobile Network Connectivity Guide | QC VPN',
     metaDescription:
       'Technical deep-dive into MTU tuning, NAT keepalives, and dual-SIM network switching for MTN Cameroon and Orange Cameroon.',
     canonicalPath: '/blog/mtn-and-orange-mobile-network-connectivity',
@@ -515,7 +515,7 @@ Mobile data connections on **MTN Cameroon (MCC 624 / MNC 01)** and **Orange Came
 
 1. **Configurable MTU (Starting at 1280 Bytes):** Standard 1500-byte Ethernet packets fragment or silently drop over cellular encapsulation. Starting at 1280 bytes—and allowing administrators to tune carrier profiles—avoids stalled HTTPS TLS handshakes.
 2. **Persistent Keepalive (Default 25 Seconds):** Prevents CGNAT firewalls from expiring your UDP \`51820\` mapping while the screen is idle.
-3. **Dual-SIM Active Data Detection:** Many Cameroonian phones hold both an MTN SIM and an Orange SIM. QuickConnect CM queries Android's default data subscription ID rather than assuming SIM slot 1.`,
+3. **Dual-SIM Active Data Detection:** Many Cameroonian phones hold both an MTN SIM and an Orange SIM. QC VPN queries Android's default data subscription ID rather than assuming SIM slot 1.`,
   },
   {
     id: 'art-choose-subscription',
@@ -528,13 +528,13 @@ Mobile data connections on **MTN Cameroon (MCC 624 / MNC 01)** and **Orange Came
     featured: false,
     coverImageUrl: '/src/assets/images/hero_vpn_shield_1797512083562.jpg',
     imageAltText: 'Structured security tier architecture illustration',
-    metaTitle: 'How to Choose a VPN Subscription | QuickConnect CM',
+    metaTitle: 'How to Choose a VPN Subscription | QC VPN',
     metaDescription:
       'Learn how to match VPN service tiers, device limits, and the 500 GB monthly package to your real browsing, work, and streaming needs.',
     canonicalPath: '/blog/how-to-choose-a-vpn-subscription',
     internalLinksJson: [
       { label: 'VPN Data Allowance vs Mobile Operator Data', slug: 'difference-between-vpn-data-allowance-and-mobile-operator-data' },
-      { label: 'How to Install and Use QuickConnect CM', slug: 'how-to-install-and-use-quickconnect-cm' },
+      { label: 'How to Install and Use QC VPN', slug: 'how-to-install-and-use-quickconnect-cm' },
     ],
     contentMarkdown: `## Match Your Plan to Real Usage
 
@@ -558,7 +558,7 @@ Always start with an eligible **7-day Free Trial** so you can measure latency fr
     featured: false,
     coverImageUrl: '/src/assets/images/article_wireguard_crypto_1797512085510.jpg',
     imageAltText: 'Titanium security lock and cryptographic chip diagram',
-    metaTitle: 'Understanding VPN Encryption | QuickConnect CM',
+    metaTitle: 'Understanding VPN Encryption | QC VPN',
     metaDescription:
       'Explore how WireGuard pairs Curve25519 asymmetric keys with ChaCha20-Poly1305 encryption and hardware Keystore protection.',
     canonicalPath: '/blog/understanding-vpn-encryption',
@@ -580,15 +580,15 @@ WireGuard rotates symmetric session keys frequently (every few minutes). Even if
   {
     id: 'art-install-use-qcm',
     slug: 'how-to-install-and-use-quickconnect-cm',
-    title: 'How to Install and Use QuickConnect CM on Android and Web',
+    title: 'How to Install and Use QC VPN on Android and Web',
     excerpt:
       'Step-by-step walkthrough from creating your account and activating the 7-day trial to uploading manual payment proof and verifying the green padlock.',
     category: 'Tutorials',
     readingMinutes: 5,
     featured: false,
     coverImageUrl: '/src/assets/images/hero_vpn_shield_1797512083562.jpg',
-    imageAltText: 'QuickConnect CM connection setup architecture',
-    metaTitle: 'How to Install and Use QuickConnect CM | QuickConnect CM',
+    imageAltText: 'QC VPN connection setup architecture',
+    metaTitle: 'How to Install and Use QC VPN | QC VPN',
     metaDescription:
       'Follow our step-by-step guide to register, activate your 7-day free trial, submit MTN MoMo/Orange Money proof, and connect safely.',
     canonicalPath: '/blog/how-to-install-and-use-quickconnect-cm',
@@ -609,7 +609,7 @@ Visit **https://quickconnectcm.online** and click **Register** to create your ac
 
 ## Step 3: Connect Using the Native Android App
 
-1. Install and open the QuickConnect CM Android client.
+1. Install and open the QC VPN Android client.
 2. Sign in, choose an operational server, and grant Android's system VPN permission when prompted.
 3. Watch the padlock icon: it animates while negotiating the WireGuard handshake and locks **green** only once verified traffic routing is active.`,
   },
@@ -618,15 +618,15 @@ Visit **https://quickconnectcm.online** and click **Register** to create your ac
     slug: 'difference-between-vpn-data-allowance-and-mobile-operator-data',
     title: 'Understanding the Difference Between VPN Data Allowance and Mobile Operator Data',
     excerpt:
-      'Why QuickConnect CM’s 500 GB package measures VPN server quota rather than replacing MTN Cameroon or Orange Cameroon mobile data bundles.',
+      'Why QC VPN’s 500 GB package measures VPN server quota rather than replacing MTN Cameroon or Orange Cameroon mobile data bundles.',
     category: 'Transparency & Policy',
     readingMinutes: 5,
     featured: true,
     coverImageUrl: '/src/assets/images/network_cameroon_bridge_1797512084358.jpg',
     imageAltText: 'Clear architectural bridge separating carrier radio access from VPN server quota',
-    metaTitle: 'VPN Data Allowance vs Mobile Operator Data | QuickConnect CM',
+    metaTitle: 'VPN Data Allowance vs Mobile Operator Data | QC VPN',
     metaDescription:
-      'Clear explanation of how QuickConnect CM 500 GB VPN allowances relate to MTN Cameroon and Orange Cameroon mobile data bundles.',
+      'Clear explanation of how QC VPN 500 GB VPN allowances relate to MTN Cameroon and Orange Cameroon mobile data bundles.',
     canonicalPath: '/blog/difference-between-vpn-data-allowance-and-mobile-operator-data',
     internalLinksJson: [
       { label: 'Understanding Mobile Data Consumption When Using a VPN', slug: 'understanding-mobile-data-consumption-when-using-a-vpn' },
@@ -640,11 +640,11 @@ Many users ask whether subscribing to a **500 GB VPN plan** means they can brows
    - This is the physical radio and fiber transport connecting your phone to the internet.
    - Your carrier meters every encrypted packet sent between your phone and our VPN server. If your mobile data balance hits 0 MB without Wi-Fi or an official carrier-sponsored data agreement, your phone cannot reach the VPN server.
 
-2. **QuickConnect CM Service Allowance (e.g. 500 GB Package):**
-   - This is the bandwidth and volume quota provisioned on **QuickConnect CM's WireGuard servers** for your subscription period—suitable for users on unlimited Wi-Fi, fiber, or generous mobile/sponsored internet links who want predictable VPN throughput and security.
+2. **QC VPN Service Allowance (e.g. 500 GB Package):**
+   - This is the bandwidth and volume quota provisioned on **QC VPN's WireGuard servers** for your subscription period—suitable for users on unlimited Wi-Fi, fiber, or generous mobile/sponsored internet links who want predictable VPN throughput and security.
 
 ## Why Transparency Protects Users
 
-QuickConnect CM strictly rejects deceptive "free internet cheat" claims or unauthorized carrier billing bypasses. You always see real upload/download bytes measured from WireGuard alongside clear, honest guidance.`,
+QC VPN strictly rejects deceptive "free internet cheat" claims or unauthorized carrier billing bypasses. You always see real upload/download bytes measured from WireGuard alongside clear, honest guidance.`,
   },
 ];

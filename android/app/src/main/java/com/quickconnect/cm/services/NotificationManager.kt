@@ -22,7 +22,7 @@ class NotificationManager @Inject constructor(
             val manager = context.getSystemService(AndroidNotificationManager::class.java)
             val alertChannel = NotificationChannel(
                 alertChannelId,
-                "QuickConnect CM Alerts",
+                "QC VPN Alerts",
                 AndroidNotificationManager.IMPORTANCE_DEFAULT
             )
             manager.createNotificationChannel(alertChannel)
@@ -35,7 +35,7 @@ class NotificationManager @Inject constructor(
         val manager = context.getSystemService(AndroidNotificationManager::class.java)
         val notification = NotificationCompat.Builder(context, alertChannelId)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle("QuickConnect CM Data Budget Notice")
+            .setContentTitle("QC VPN Data Budget Notice")
             .setContentText("Session usage reached $usedMb MB (threshold $thresholdMb MB). Tunnel stays active.")
             .setAutoCancel(true)
             .build()

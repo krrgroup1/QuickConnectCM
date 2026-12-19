@@ -87,7 +87,7 @@ class QuickConnectVpnService : VpnService() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 channelId,
-                "QuickConnect CM VPN Tunnel",
+                "QC VPN Tunnel",
                 NotificationManager.IMPORTANCE_LOW
             )
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
@@ -115,7 +115,7 @@ class QuickConnectVpnService : VpnService() {
         )
 
         return NotificationCompat.Builder(this, channelId)
-            .setContentTitle("QuickConnect CM")
+            .setContentTitle("QC VPN")
             .setContentText(statusText)
             .setSmallIcon(android.R.drawable.ic_lock_lock)
             .setContentIntent(openIntent)

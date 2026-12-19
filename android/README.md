@@ -1,4 +1,4 @@
-# QuickConnect CM — Native Android WireGuard VPN Client
+# QC VPN — Native Android WireGuard VPN Client
 
 Kotlin + Jetpack Compose + Material 3 Android VPN client powered by the official WireGuard Android Tunnel library (`com.wireguard.android:tunnel`).
 

@@ -42,7 +42,7 @@ export interface PageSeoConfig {
 
 export const siteConfigs = pgTable('site_configs', {
   id: text('id').primaryKey().default('default'),
-  siteName: text('site_name').notNull().default('QuickConnect CM'),
+  siteName: text('site_name').notNull().default('QC VPN'),
   tagline: text('tagline').notNull().default('Encrypted WireGuard VPN for Cameroon & Beyond'),
   logoUrl: text('logo_url').notNull().default('/pwa-192x192.png'),
   announcementEnabled: boolean('announcement_enabled').notNull().default(false),
@@ -56,7 +56,7 @@ export const siteConfigs = pgTable('site_configs', {
   heroSubheadline: text('hero_subheadline')
     .notNull()
     .default(
-      'Experience secure, encrypted internet connections with QuickConnect CM. Protect your traffic on mobile networks and public Wi-Fi with reliable WireGuard technology.',
+      'Experience secure, encrypted internet connections with QC VPN. Protect your traffic on mobile networks and public Wi-Fi with reliable WireGuard technology.',
     ),
   heroPrimaryCta: text('hero_primary_cta').notNull().default('Get Started'),
   heroSecondaryCta: text('hero_secondary_cta').notNull().default('Download Android App'),
@@ -72,11 +72,11 @@ export const siteConfigs = pgTable('site_configs', {
     .default('500 GB Service Allowance Package'),
   package500Subtitle: text('package500_subtitle')
     .notNull()
-    .default('Transparent VPN tunnel quota enforced directly by QuickConnect CM infrastructure'),
+    .default('Transparent VPN tunnel quota enforced directly by QC VPN infrastructure'),
   package500Description: text('package_500_description')
     .notNull()
     .default(
-      'Our 500 GB service package allocates up to 500 GB of encrypted WireGuard traffic across authorized QuickConnect CM servers during your subscription period. Real upload and download consumption is metered directly on our WireGuard nodes and synchronized to your account dashboard.',
+      'Our 500 GB service package allocates up to 500 GB of encrypted WireGuard traffic across authorized QC VPN servers during your subscription period. Real upload and download consumption is metered directly on our WireGuard nodes and synchronized to your account dashboard.',
     ),
   package500FairUseSummary: text('package_500_fair_use_summary')
     .notNull()
@@ -86,7 +86,7 @@ export const siteConfigs = pgTable('site_configs', {
   package500CarrierDisclaimer: text('package_500_carrier_disclaimer')
     .notNull()
     .default(
-      'Important transparency notice: A 500 GB QuickConnect CM allowance governs traffic carried through our VPN servers. It does not convert a 50 MB MTN Cameroon or Orange Cameroon mobile data bundle into 500 GB of free operator connectivity—standard mobile operator or Wi-Fi data charges remain applicable unless a separate sponsored-data agreement exists.',
+      'Important transparency notice: A 500 GB QC VPN allowance governs traffic carried through our VPN servers. It does not convert a 50 MB MTN Cameroon or Orange Cameroon mobile data bundle into 500 GB of free operator connectivity—standard mobile operator or Wi-Fi data charges remain applicable unless a separate sponsored-data agreement exists.',
     ),
 
   // Core sections JSON
@@ -96,7 +96,7 @@ export const siteConfigs = pgTable('site_configs', {
   aboutBody: text('about_body')
     .notNull()
     .default(
-      'QuickConnect CM is operated with a clear engineering separation between account governance and encrypted WireGuard packet routing. Every cryptographic private key is generated on-device inside Android Hardware Keystore and never touches our cloud database. Connection optimizations such as configurable MTU and keepalive intervals keep sessions resilient across MTN Cameroon, Orange Cameroon, and public Wi-Fi hotspots.',
+      'QC VPN is operated with a clear engineering separation between account governance and encrypted WireGuard packet routing. Every cryptographic private key is generated on-device inside Android Hardware Keystore and never touches our cloud database. Connection optimizations such as configurable MTU and keepalive intervals keep sessions resilient across MTN Cameroon, Orange Cameroon, and public Wi-Fi hotspots.',
     ),
   featuresJson: jsonb('features_json').$type<SiteFeatureItem[]>().notNull().default([]),
   howItWorksJson: jsonb('how_it_works_json').$type<SiteHowItWorksStep[]>().notNull().default([]),
@@ -115,7 +115,7 @@ export const siteConfigs = pgTable('site_configs', {
   footerSummary: text('footer_summary')
     .notNull()
     .default(
-      'QuickConnect CM provides WireGuard VPN security, transparent data allowances, and honest local billing across Cameroon and global endpoints.',
+      'QC VPN provides WireGuard VPN security, transparent data allowances, and honest local billing across Cameroon and global endpoints.',
     ),
 
   // Android Application details
@@ -131,7 +131,7 @@ export const siteConfigs = pgTable('site_configs', {
   androidPrivacyDisclosures: text('android_privacy_disclosures')
     .notNull()
     .default(
-      'QuickConnect CM uses Android VpnService exclusively to establish an encrypted WireGuard tunnel to authorized servers. We do not log destination websites or DNS queries.',
+      'QC VPN uses Android VpnService exclusively to establish an encrypted WireGuard tunnel to authorized servers. We do not log destination websites or DNS queries.',
     ),
   androidDataSafetyJson: jsonb('android_data_safety_json').$type<string[]>().notNull().default([]),
 
@@ -151,18 +151,18 @@ export const siteConfigs = pgTable('site_configs', {
   adsenseDisclosureText: text('adsense_disclosure_text')
     .notNull()
     .default(
-      'Editorial content on QuickConnect CM may display Google AdSense advertisements in compliance with Google Publisher Policies. Paid VPN traffic and tunnel sessions are never injected with ads.',
+      'Editorial content on QC VPN may display Google AdSense advertisements in compliance with Google Publisher Policies. Paid VPN traffic and tunnel sessions are never injected with ads.',
     ),
   dataRetentionDays: integer('data_retention_days').notNull().default(90),
 
   // Global SEO & Metadata
   seoDefaultTitle: text('seo_default_title')
     .notNull()
-    .default('QuickConnect CM — Secure WireGuard VPN & 500 GB Service Allowance'),
+    .default('QC VPN — Secure WireGuard VPN & 500 GB Service Allowance'),
   seoDefaultDescription: text('seo_default_description')
     .notNull()
     .default(
-      'Protect your privacy on MTN Cameroon, Orange Cameroon, and public Wi-Fi with QuickConnect CM WireGuard VPN and transparent 500 GB data packages.',
+      'Protect your privacy on MTN Cameroon, Orange Cameroon, and public Wi-Fi with QC VPN WireGuard VPN and transparent 500 GB data packages.',
     ),
   seoCanonicalBaseUrl: text('seo_canonical_base_url')
     .notNull()
@@ -174,7 +174,7 @@ export const siteConfigs = pgTable('site_configs', {
     .notNull()
     .default('User-agent: *\nAllow: /\nDisallow: /api/v1/admin/\nSitemap: https://quickconnectcm.online/sitemap.xml\n'),
   sitemapEnabled: boolean('sitemap_enabled').notNull().default(true),
-  structuredDataOrgName: text('structured_data_org_name').notNull().default('QuickConnect CM'),
+  structuredDataOrgName: text('structured_data_org_name').notNull().default('QC VPN'),
   pageSeoJson: jsonb('page_seo_json').$type<Record<string, PageSeoConfig>>().notNull().default({}),
 
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
@@ -189,13 +189,13 @@ export const blogArticles = pgTable(
     excerpt: text('excerpt').notNull(),
     contentMarkdown: text('content_markdown').notNull(),
     category: text('category').notNull().default('VPN Security'),
-    authorName: text('author_name').notNull().default('QuickConnect CM Engineering Team'),
+    authorName: text('author_name').notNull().default('QC VPN Engineering Team'),
     coverImageUrl: text('cover_image_url')
       .notNull()
       .default('/src/assets/images/article_wireguard_crypto_1797512085510.jpg'),
     imageAltText: text('image_alt_text')
       .notNull()
-      .default('QuickConnect CM WireGuard encryption illustration'),
+      .default('QC VPN WireGuard encryption illustration'),
     metaTitle: text('meta_title').notNull(),
     metaDescription: text('meta_description').notNull(),
     canonicalPath: text('canonical_path').notNull(),

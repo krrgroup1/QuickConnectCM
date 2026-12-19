@@ -73,7 +73,7 @@ export const RuntimePlatformConfigSection: React.FC = () => {
   const [smtpHost, setSmtpHost] = useState('');
   const [smtpPort, setSmtpPort] = useState(587);
   const [smtpUser, setSmtpUser] = useState('');
-  const [smtpFrom, setSmtpFrom] = useState('QuickConnect CM <noreply@quickconnectcm.online>');
+  const [smtpFrom, setSmtpFrom] = useState('QC VPN <noreply@quickconnectcm.online>');
   const [smtpPasswordInput, setSmtpPasswordInput] = useState('');
   const [resendApiKeyInput, setResendApiKeyInput] = useState('');
   const [testEmailTo, setTestEmailTo] = useState('');
@@ -115,7 +115,7 @@ export const RuntimePlatformConfigSection: React.FC = () => {
       setSmtpHost(loaded.smtpHost || '');
       setSmtpPort(loaded.smtpPort || 587);
       setSmtpUser(loaded.smtpUser || '');
-      setSmtpFrom(loaded.smtpFrom || 'QuickConnect CM <noreply@quickconnectcm.online>');
+      setSmtpFrom(loaded.smtpFrom || 'QC VPN <noreply@quickconnectcm.online>');
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : 'Unable to load runtime platform configuration',
@@ -659,7 +659,7 @@ export const RuntimePlatformConfigSection: React.FC = () => {
             <input
               value={smtpFrom}
               onChange={(e) => setSmtpFrom(e.target.value)}
-              placeholder="QuickConnect CM <noreply@quickconnectcm.online>"
+              placeholder="QC VPN <noreply@quickconnectcm.online>"
               className="w-full bg-[#0B0D10] border border-zinc-800 rounded-lg px-3 py-2 font-mono text-xs text-white"
             />
           </label>

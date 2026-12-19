@@ -496,6 +496,9 @@ export interface GlobalSettingsBundle {
     maxReconnectAttempts?: number;
     networkChangeDetection?: boolean;
     udpConnectivityCheck?: boolean;
+    dataSaverDefaultEnabled?: boolean;
+    saverKeepaliveSeconds?: number;
+    saverMtu?: number;
   } | null;
   dns: {
     primaryDns: string;
@@ -503,6 +506,9 @@ export interface GlobalSettingsBundle {
     dohEnabled: boolean;
     dohEndpoint?: string;
     ipv6DnsEnabled?: boolean;
+    blockAdsTrackersEnabled?: boolean;
+    adblockDnsPrimary?: string;
+    adblockDnsSecondary?: string;
   } | null;
   dataPolicies: DataPoliciesConfig | null;
 }
@@ -679,6 +685,9 @@ export interface PublicSitePayload {
     allowAltUdp443: boolean;
     endpointSelectionPolicy: string;
     autoFailoverEnabled: boolean;
+    dataSaverDefaultEnabled?: boolean;
+    saverKeepaliveSeconds?: number;
+    saverMtu?: number;
   } | null;
   onlineServers: Array<{
     id: string;

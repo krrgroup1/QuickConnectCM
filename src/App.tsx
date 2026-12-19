@@ -178,7 +178,7 @@ function ConsoleApp() {
   if (bootLoading) {
     return (
       <div className="min-h-screen bg-[#0B0D10] text-zinc-400 flex items-center justify-center text-sm">
-        Connecting to QuickConnect CM Neon Control Plane...
+        Connecting to QC VPN Neon Control Plane...
       </div>
     );
   }
@@ -194,7 +194,7 @@ function ConsoleApp() {
                 <Database className="w-5 h-5 text-[#F97316]" />
               </div>
               <div>
-                <h1 className="text-xl font-semibold text-white">QuickConnect CM</h1>
+                <h1 className="text-xl font-semibold text-white">QC VPN</h1>
                 <p className="text-xs text-zinc-400">Neon Cloud PostgreSQL Configuration Required</p>
               </div>
             </div>
@@ -202,7 +202,7 @@ function ConsoleApp() {
           </div>
 
           <p className="text-sm text-zinc-300 leading-relaxed">
-            QuickConnect CM uses <strong className="text-white">Neon Cloud PostgreSQL</strong> exclusively via Drizzle ORM and Argon2id authentication. No local fallback database is permitted.
+            QC VPN uses <strong className="text-white">Neon Cloud PostgreSQL</strong> exclusively via Drizzle ORM and Argon2id authentication. No local fallback database is permitted.
           </p>
 
           <div className="bg-[#0B0D10] border border-zinc-800 rounded-lg p-4 space-y-2 text-xs font-mono text-zinc-300">
@@ -290,7 +290,7 @@ function ConsoleApp() {
               onClick={() => setShowAuthScreen(false)}
               className="text-zinc-400 hover:text-[#F97316]"
             >
-              ← Back to QuickConnect CM Website
+              ← Back to QC VPN Website
             </button>
             <PWAInstallButton />
           </div>
@@ -300,7 +300,7 @@ function ConsoleApp() {
                 <Shield className="w-5 h-5 text-[#F97316]" />
               </div>
               <div>
-                <h1 className="text-xl font-semibold text-white">QuickConnect CM</h1>
+                <h1 className="text-xl font-semibold text-white">QC VPN</h1>
                 <p className="text-xs text-zinc-400">
                   {isFirstRunClaim
                     ? 'First-Run Super Admin Bootstrap (Neon)'
@@ -346,7 +346,7 @@ function ConsoleApp() {
             {isFirstRunClaim
               ? 'Create the initial Super Administrator account in Neon Cloud PostgreSQL. This claim endpoint locks permanently once created.'
               : authMode === 'signup'
-              ? 'Register for QuickConnect CM to start a 7-day free trial, select a plan, or submit MTN MoMo / Orange Money / international payments.'
+              ? 'Register for QC VPN to start a 7-day free trial, select a plan, or submit MTN MoMo / Orange Money / international payments.'
               : 'Sign in with your Neon-backed Super Admin or Subscriber account (Argon2id + rotating JWT).'}
           </p>
 
@@ -446,7 +446,7 @@ function ConsoleApp() {
           <div className="h-16 px-5 border-b border-zinc-800/80 flex items-center gap-2.5">
             <Shield className="w-5 h-5 text-[#F97316] shrink-0" />
             <span className="font-semibold tracking-tight text-white whitespace-nowrap">
-              QuickConnect CM
+              QC VPN
             </span>
           </div>
           <nav className="p-3 flex lg:flex-col gap-1 overflow-x-auto">
@@ -476,7 +476,7 @@ function ConsoleApp() {
           <div className="flex items-center gap-2.5 min-w-0">
             <img
               src="/src/assets/images/avatar_admin_operator_1797426642937.jpg"
-              alt="QuickConnect CM operator portrait"
+              alt="QC VPN operator portrait"
               referrerPolicy="no-referrer"
               className="w-8 h-8 rounded-full object-cover border border-zinc-700 shrink-0"
             />
@@ -502,7 +502,7 @@ function ConsoleApp() {
       <div className="flex-1 flex flex-col min-w-0">
         <header className="h-16 px-6 border-b border-zinc-800/80 flex items-center justify-between gap-8">
           <div className="text-sm text-zinc-400 whitespace-nowrap truncate">
-            QuickConnect CM <span className="mx-1.5 text-zinc-600">/</span>{' '}
+            QC VPN <span className="mx-1.5 text-zinc-600">/</span>{' '}
             <span className="text-zinc-100 font-medium">{activeNavLabel}</span>
           </div>
           <div className="flex items-center gap-3 shrink-0">

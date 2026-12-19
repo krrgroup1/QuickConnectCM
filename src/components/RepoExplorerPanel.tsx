@@ -76,7 +76,7 @@ export const RepoExplorerPanel: React.FC = () => {
         <div className="relative min-h-[160px] bg-zinc-950">
           <img
             src="/src/assets/images/infra_datacenter_rack_1797426640511.jpg"
-            alt="QuickConnect CM dedicated WireGuard server infrastructure blades"
+            alt="QC VPN dedicated WireGuard server infrastructure blades"
             referrerPolicy="no-referrer"
             className="w-full h-full object-cover"
           />

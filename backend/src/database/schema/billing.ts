@@ -468,7 +468,7 @@ export const notificationConfigs = pgTable('notification_configs', {
   emailEnabled: boolean('email_enabled').notNull().default(true),
   smsEnabled: boolean('sms_enabled').notNull().default(false),
   inAppEnabled: boolean('in_app_enabled').notNull().default(true),
-  senderName: text('sender_name').notNull().default('QuickConnect CM Billing'),
+  senderName: text('sender_name').notNull().default('QC VPN Billing'),
   senderEmail: text('sender_email').notNull().default('no-reply@quickconnectcm.online'),
   smsWebhookUrl: text('sms_webhook_url').notNull().default(''),
   trialExpiringDaysBefore: integer('trial_expiring_days_before').notNull().default(2),
