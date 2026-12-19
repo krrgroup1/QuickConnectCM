@@ -550,6 +550,51 @@ export async function reconcileUserEntitlement(
     return ent;
   }
 
+  // 2b. Ad-supported Free & Unlimited VPN service tier (defaults ON when configured in Super Admin).
+  // Users still bring their own Wi-Fi or mobile data bundle; zero carrier-billing bypasses.
+  const [siteCfg] = await db
+    .select({ freeUnlimitedVpnEnabled: siteConfigs.freeUnlimitedVpnEnabled })
+    .from(siteConfigs)
+    .where(eq(siteConfigs.id, 'default'))
+    .limit(1);
+  const freeUnlimitedEnabled = siteCfg?.freeUnlimitedVpnEnabled ?? true;
+
+  if (freeUnlimitedEnabled) {
+    const freeUnlimitedPayload = {
+      sourceType: 'free_tier' as const,
+      sourceId: null,
+      planId: freePlan?.id ?? null,
+      tierId: freePlan?.tierId ?? 'tier_basic',
+      status: 'enabled' as const,
+      maxDevices: 5,
+      maxConnections: 5,
+      bandwidthLimitMbps: 0,
+      dataQuotaGb: 0,
+      unlimitedBandwidth: true,
+      unlimitedData: true,
+      throttleLimitMbps: 0,
+      quotaEnforcementMode: 'hard_cap' as const,
+      priorityLevel: 50,
+      allowedServerTiersCsv: 'free,premium',
+      allowedLocationIdsJson: [] as string[],
+      allowedProtocolsCsv: 'wireguard',
+      expiresAt: null,
+      lastSyncedAt: now,
+      provisioningError: null,
+      updatedAt: now,
+    };
+    const [ent] = await db
+      .insert(vpnEntitlements)
+      .values({ userId, ...freeUnlimitedPayload, lastProvisionedAt: now })
+      .onConflictDoUpdate({
+        target: vpnEntitlements.userId,
+        set: freeUnlimitedPayload,
+      })
+      .returning();
+    await reconcileDeveloperEntitlement(db, userId);
+    return ent;
+  }
+
   const subExpiredOrEnded =
     latestSub &&
     (latestSub.status === 'expired' ||
@@ -803,7 +848,8 @@ export async function sweepExpiredEntitlements(db: AppDatabase): Promise<{
     if (updated.length > 0) {
       expiredSubscriptions += 1;
       const nextEnt = await reconcileUserEntitlement(db, sub.userId);
-      if (nextEnt.sourceType !== 'paid_subscription') {
+      const fellBackToFreeUnlimited = nextEnt.status === 'enabled' && nextEnt.unlimitedData;
+      if (nextEnt.status !== 'enabled') {
         const rev = await revokeUserActivePeers(db, {
           userId: sub.userId,
           reason: `Subscription ${sub.id} expired at ${sub.expiresAt.toISOString()} — all activity stopped`,
@@ -814,8 +860,12 @@ export async function sweepExpiredEntitlements(db: AppDatabase): Promise<{
       await sendSubscriptionNotification(db, {
         userId: sub.userId,
         eventType: 'subscription_expired',
-        title: 'Plan Expired — All VPN & API Activity Stopped',
-        body: 'Your QC VPN subscription has expired. All active WireGuard connections and Developer API keys have been paused until you submit a renewal or upgrade payment.',
+        title: fellBackToFreeUnlimited
+          ? 'Paid Plan Ended — Switched to Free Unlimited VPN'
+          : 'Plan Expired — All VPN & API Activity Stopped',
+        body: fellBackToFreeUnlimited
+          ? 'Your paid QC VPN plan has ended. Your VPN access continues on the free, unlimited ad-supported tier (using your own Wi-Fi or mobile data). Paid Developer API keys require renewal.'
+          : 'Your QC VPN subscription has expired. All active WireGuard connections and Developer API keys have been paused until you submit a renewal or upgrade payment.',
         metadata: { subscriptionId: sub.id, expiresAt: sub.expiresAt.toISOString() },
       });
       await writeSubscriptionAudit(db, {

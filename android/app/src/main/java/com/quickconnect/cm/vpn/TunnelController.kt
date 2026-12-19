@@ -2,7 +2,10 @@ package com.quickconnect.cm.vpn
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import androidx.core.content.ContextCompat
+import com.quickconnect.cm.BuildConfig
+import com.quickconnect.cm.core.network.DeviceRegisterRequest
 import com.quickconnect.cm.core.network.DnsSettingsDto
 import com.quickconnect.cm.core.network.PeerAllocationRequest
 import com.quickconnect.cm.core.network.PeerAllocationResponse
@@ -127,6 +130,23 @@ class TunnelController @Inject constructor(
                 }
 
                 val deviceFingerprint = cryptoManager.getOrCreateDeviceFingerprint()
+                val profile = carrierOptimizer.detectCurrentProfile()
+
+                // Ensure device is registered in Neon PostgreSQL (accounts signed in via /auth/login
+                // may not have an entry in user_devices yet, which would cause POST /peer to return 403).
+                runCatching {
+                    apiService.registerDevice(
+                        bearer = "Bearer $bearerToken",
+                        request = DeviceRegisterRequest(
+                            deviceFingerprint = deviceFingerprint,
+                            deviceModel = "${Build.MANUFACTURER} ${Build.MODEL}".take(80),
+                            androidSdk = Build.VERSION.SDK_INT.coerceIn(24, 40),
+                            appVersion = BuildConfig.VERSION_NAME,
+                            lastCarrier = profile.carrierName.take(64)
+                        )
+                    )
+                }
+
                 val clientPubKey = wireGuardManager.getPublicKeyBase64()
 
                 val allocation = withTimeout(cfg.connectionTimeoutMs.toLong().coerceAtLeast(5000L)) {
@@ -143,7 +163,6 @@ class TunnelController @Inject constructor(
                 _activeAllocation.value = allocation
                 lastSyncedBytesTotal = -1L
 
-                val profile = carrierOptimizer.detectCurrentProfile()
                 val configuredDns = resolveTunnelDns(dataSaverEnabled, blockAdsTrackers, dnsPreset)
                 val effectiveMtu = when {
                     mtuOverride != null -> mtuOverride.coerceIn(1180, 1420)
@@ -156,11 +175,8 @@ class TunnelController @Inject constructor(
                     else -> profile.recommendedKeepaliveSec.coerceAtLeast(25)
                 }
 
-                ContextCompat.startForegroundService(
-                    context,
-                    Intent(context, QuickConnectVpnService::class.java)
-                )
-
+                // Start the real GoBackend WireGuard TUN interface FIRST so we never leave the
+                // foreground notification service stuck if GoBackend throws.
                 wireGuardManager.connect(
                     serverName = allocation.server.name,
                     assignedIpCidr = "${allocation.assignedIp}/32",
@@ -173,17 +189,50 @@ class TunnelController @Inject constructor(
                     excludedPackages = excludedPackages
                 )
 
-                runCatching { apiService.checkPublicIp().observedIp }
-                    .onSuccess { ip -> wireGuardManager.updatePublicExitIp(ip) }
+                ContextCompat.startForegroundService(
+                    context,
+                    Intent(context, QuickConnectVpnService::class.java)
+                )
+
+                // Wait briefly for a real WireGuard Curve25519 + ChaCha20 handshake from the VPS.
+                val deadlineMs = System.currentTimeMillis() + cfg.handshakeTimeoutMs.coerceIn(4000, 15000)
+                while (System.currentTimeMillis() < deadlineMs) {
+                    runCatching { wireGuardManager.refreshStatistics() }
+                    if (wireGuardManager.telemetry.value.isTunnelVerified) {
+                        break
+                    }
+                    delay(500L)
+                }
+
+                if (!wireGuardManager.telemetry.value.isTunnelVerified) {
+                    val hint = if (!allocation.vpsAgentSynced) {
+                        allocation.vpsAgentMessage
+                            ?: "VPS agent has not synced this peer yet — verify vps-agent on your Linux node."
+                    } else {
+                        "Tunnel interface is UP, awaiting WireGuard handshake from ${allocation.server.endpointHost}:${allocation.server.udpPort} (UDP)."
+                    }
+                    wireGuardManager.updateStatusDetail(hint)
+                } else {
+                    runCatching { apiService.checkPublicIp().observedIp }
+                        .onSuccess { ip -> wireGuardManager.updatePublicExitIp(ip) }
+                }
 
                 syncUsageCheckpoint()
                 return allocation
             } catch (t: Throwable) {
                 lastError = t
+                runCatching { wireGuardManager.disconnect() }
                 if (!cfg.autoFailoverEnabled) break
             }
         }
 
+        runCatching {
+            context.startService(
+                Intent(context, QuickConnectVpnService::class.java).apply {
+                    action = QuickConnectVpnService.ACTION_STOP_SELF
+                }
+            )
+        }
         val err = lastError ?: IllegalStateException("Unable to establish WireGuard connection")
         wireGuardManager.markQuotaOrAuthFailure(err.message ?: "Connection failed")
         throw err
@@ -278,17 +327,21 @@ class TunnelController @Inject constructor(
         _usageSummary.value = summary
     }
 
-    suspend fun disconnectAndRevoke(bearerToken: String?) {
-        val resolvedToken = bearerToken ?: activeBearerToken
+    suspend fun disconnectAndRevoke(bearerToken: String?, skipServiceStop: Boolean = false) {
+        val resolvedToken = bearerToken ?: activeBearerToken ?: cryptoManager.getAccessToken()
         val allocation = _activeAllocation.value
         try {
             syncUsageCheckpoint()
             wireGuardManager.disconnect()
-            context.startService(
-                Intent(context, QuickConnectVpnService::class.java).apply {
-                    action = QuickConnectVpnService.ACTION_DISCONNECT
+            if (!skipServiceStop) {
+                runCatching {
+                    context.startService(
+                        Intent(context, QuickConnectVpnService::class.java).apply {
+                            action = QuickConnectVpnService.ACTION_STOP_SELF
+                        }
+                    )
                 }
-            )
+            }
         } finally {
             if (allocation != null && !resolvedToken.isNullOrBlank()) {
                 runCatching {

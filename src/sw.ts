@@ -149,6 +149,18 @@ const navigationHandler = new NetworkFirst({
 registerRoute(
   new NavigationRoute(
     async (options) => {
+      if (import.meta.env.DEV) {
+        try {
+          return await fetch(options.request);
+        } catch {
+          const fallback = await caches.match(OFFLINE_FALLBACK_URL);
+          if (fallback) return fallback;
+          return new Response('QC VPN dev server is reconnecting. Please refresh.', {
+            status: 503,
+            headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+          });
+        }
+      }
       try {
         const response = await navigationHandler.handle(options);
         if (response) return response;

@@ -770,3 +770,85 @@ test('Data Saver migration is idempotent and adblock-dns script stays scoped to 
   assert.match(script, /bind-interfaces/);
   assert.match(script, /except-interface=eth0/);
 });
+
+test('Free Unlimited VPN & AdSense migration is idempotent and /ads.txt never serves a fake pub ID', async () => {
+  const fs = await import('node:fs');
+  const migrationSql = fs.readFileSync(
+    'backend/src/database/migrations/0006_free_unlimited_adsense.sql',
+    'utf8',
+  );
+  assert.match(migrationSql, /ADD COLUMN IF NOT EXISTS "free_unlimited_vpn_enabled" boolean DEFAULT true NOT NULL/);
+  assert.match(migrationSql, /ADD COLUMN IF NOT EXISTS "adsense_enabled" boolean DEFAULT false NOT NULL/);
+  assert.match(migrationSql, /ADD COLUMN IF NOT EXISTS "adsense_client_id" text DEFAULT '' NOT NULL/);
+  assert.match(migrationSql, /ADD COLUMN IF NOT EXISTS "adsense_slot_header" text DEFAULT '' NOT NULL/);
+  assert.match(migrationSql, /ADD COLUMN IF NOT EXISTS "adsense_slot_article" text DEFAULT '' NOT NULL/);
+  assert.match(migrationSql, /ADD COLUMN IF NOT EXISTS "adsense_slot_footer" text DEFAULT '' NOT NULL/);
+
+  const journal = JSON.parse(
+    fs.readFileSync('backend/src/database/migrations/meta/_journal.json', 'utf8'),
+  ) as { entries: Array<{ idx: number; tag: string }> };
+  assert.ok(
+    journal.entries.some((e) => e.idx === 6 && e.tag === '0006_free_unlimited_adsense'),
+    'journal must include idx 6 0006_free_unlimited_adsense',
+  );
+
+  const { default: app } = await import('../../api/index.js');
+  const http = await import('node:http');
+  const server = http.createServer(app);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const address = server.address();
+    assert.ok(address && typeof address === 'object');
+    const resp = await fetch(`http://127.0.0.1:${address.port}/ads.txt`);
+    assert.equal(resp.status, 200);
+    assert.match(resp.headers.get('content-type') || '', /text\/plain/);
+    const body = await resp.text();
+    assert.doesNotMatch(body, /^google\.com,\s*pub-0+/m);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+test('Contact/MoMo migration 0007 is idempotent and editorial content meets AdSense depth & disclosures', async () => {
+  const fs = await import('node:fs');
+  const migrationSql = fs.readFileSync(
+    'backend/src/database/migrations/0007_contact_momo_adsense_config.sql',
+    'utf8',
+  );
+  for (const col of [
+    'support_phone',
+    'support_whatsapp',
+    'momo_mtn_number',
+    'momo_mtn_account_name',
+    'momo_orange_number',
+    'momo_orange_account_name',
+    'momo_contact_instructions',
+  ]) {
+    assert.match(migrationSql, new RegExp(`ADD COLUMN IF NOT EXISTS "${col}" text DEFAULT '' NOT NULL`));
+  }
+
+  const journal = JSON.parse(
+    fs.readFileSync('backend/src/database/migrations/meta/_journal.json', 'utf8'),
+  ) as { entries: Array<{ idx: number; tag: string }> };
+  assert.ok(
+    journal.entries.some((e) => e.idx === 7 && e.tag === '0007_contact_momo_adsense_config'),
+    'journal must include idx 7 0007_contact_momo_adsense_config',
+  );
+
+  const { DEFAULT_BLOG_ARTICLES, DEFAULT_POLICIES } = await import(
+    '../src/database/cmsSeedDefaults.js'
+  );
+  assert.ok(DEFAULT_BLOG_ARTICLES.length >= 12, 'expected at least 12 original guides');
+  for (const art of DEFAULT_BLOG_ARTICLES) {
+    assert.ok(
+      art.contentMarkdown.length >= 1800,
+      `article ${art.slug} should have rich depth (got ${art.contentMarkdown.length} chars)`,
+    );
+  }
+  assert.match(DEFAULT_POLICIES.privacyPolicyBody, /Google AdSense/);
+  assert.match(DEFAULT_POLICIES.privacyPolicyBody, /adssettings\.google\.com/);
+  assert.match(DEFAULT_POLICIES.privacyPolicyBody, /aboutads\.info/);
+  assert.match(DEFAULT_POLICIES.cookiePolicyBody, /Google AdSense/);
+});
+
+

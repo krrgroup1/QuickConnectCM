@@ -1025,7 +1025,21 @@ export const QcVpnDeviceApp: React.FC<QcVpnDeviceAppProps> = ({
                 </p>
               )}
             </div>
-            <div className="flex justify-end pt-1">
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
+              {onlineServers.length > 0 && (
+                <a
+                  href={`web+qcvpn://connect?serverId=${encodeURIComponent(selectedServer?.id || onlineServers[0].id)}`}
+                  className="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-500 transition-colors"
+                >
+                  Open QC VPN App
+                </a>
+              )}
+              <a
+                href="/android-app"
+                className="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-white/15 text-white hover:bg-white/25 transition-colors"
+              >
+                Android Setup
+              </a>
               <button
                 type="button"
                 onClick={() => setNoticeModalOpen(false)}

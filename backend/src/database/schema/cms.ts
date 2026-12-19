@@ -105,9 +105,16 @@ export const siteConfigs = pgTable('site_configs', {
   navigationItemsJson: jsonb('navigation_items_json').$type<SiteNavLink[]>().notNull().default([]),
 
   // Contact & Footer
-  contactEmail: text('contact_email').notNull().default('support@quickconnectcm.online'),
+  contactEmail: text('contact_email').notNull().default(''),
+  supportPhone: text('support_phone').notNull().default(''),
+  supportWhatsapp: text('support_whatsapp').notNull().default(''),
   supportHours: text('support_hours').notNull().default('Monday – Saturday, 08:00 – 20:00 WAT'),
   contactLocation: text('contact_location').notNull().default('Douala, Cameroon'),
+  momoMtnNumber: text('momo_mtn_number').notNull().default(''),
+  momoMtnAccountName: text('momo_mtn_account_name').notNull().default(''),
+  momoOrangeNumber: text('momo_orange_number').notNull().default(''),
+  momoOrangeAccountName: text('momo_orange_account_name').notNull().default(''),
+  momoContactInstructions: text('momo_contact_instructions').notNull().default(''),
   socialLinksJson: jsonb('social_links_json')
     .$type<Array<{ label: string; url: string }>>()
     .notNull()
@@ -115,7 +122,7 @@ export const siteConfigs = pgTable('site_configs', {
   footerSummary: text('footer_summary')
     .notNull()
     .default(
-      'Fast WireGuard privacy, ad-blocking Data Saver, and honest local billing for Cameroon and international users.',
+      'Free and unlimited WireGuard privacy with ad-blocking Data Saver, supported by transparent web ads and honest mobile data guidance.',
     ),
 
   // Android Application details
@@ -151,8 +158,14 @@ export const siteConfigs = pgTable('site_configs', {
   adsenseDisclosureText: text('adsense_disclosure_text')
     .notNull()
     .default(
-      'Free public guides on QC VPN may carry Google AdSense ads. We never inject ads inside your private VPN connection.',
+      'QC VPN is free and unlimited for users with their own Wi-Fi or mobile data, supported by Google AdSense ads on public web pages. We never inject ads inside your private VPN tunnel.',
     ),
+  freeUnlimitedVpnEnabled: boolean('free_unlimited_vpn_enabled').notNull().default(true),
+  adsenseEnabled: boolean('adsense_enabled').notNull().default(false),
+  adsenseClientId: text('adsense_client_id').notNull().default(''),
+  adsenseSlotHeader: text('adsense_slot_header').notNull().default(''),
+  adsenseSlotArticle: text('adsense_slot_article').notNull().default(''),
+  adsenseSlotFooter: text('adsense_slot_footer').notNull().default(''),
   dataRetentionDays: integer('data_retention_days').notNull().default(90),
 
   // Global SEO & Metadata
@@ -162,7 +175,7 @@ export const siteConfigs = pgTable('site_configs', {
   seoDefaultDescription: text('seo_default_description')
     .notNull()
     .default(
-      'Stay private on MTN Cameroon, Orange Cameroon, and Wi-Fi with QC VPN. Encrypted WireGuard, ad-blocking Data Saver, and honest 500 GB plans.',
+      'Stay private on MTN Cameroon, Orange Cameroon, and Wi-Fi with QC VPN. Free and unlimited WireGuard VPN with ad-blocking Data Saver.',
     ),
   seoCanonicalBaseUrl: text('seo_canonical_base_url')
     .notNull()

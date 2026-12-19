@@ -572,8 +572,15 @@ export interface SiteConfig {
   faqsJson: SiteFaqItem[];
   navigationItemsJson: SiteNavLink[];
   contactEmail: string;
+  supportPhone?: string;
+  supportWhatsapp?: string;
   supportHours: string;
   contactLocation: string;
+  momoMtnNumber?: string;
+  momoMtnAccountName?: string;
+  momoOrangeNumber?: string;
+  momoOrangeAccountName?: string;
+  momoContactInstructions?: string;
   socialLinksJson: Array<{ label: string; url: string }>;
   footerSummary: string;
   androidAppVersion: string;
@@ -592,6 +599,12 @@ export interface SiteConfig {
   cookieConsentEnabled: boolean;
   cookieBannerText: string;
   adsenseDisclosureText: string;
+  freeUnlimitedVpnEnabled?: boolean;
+  adsenseEnabled?: boolean;
+  adsenseClientId?: string;
+  adsenseSlotHeader?: string;
+  adsenseSlotArticle?: string;
+  adsenseSlotFooter?: string;
   dataRetentionDays: number;
   seoDefaultTitle: string;
   seoDefaultDescription: string;

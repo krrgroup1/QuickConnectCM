@@ -133,8 +133,12 @@ class WireGuardManager @Inject constructor(
             dnsServers.forEach { dns ->
                 ifaceBuilder.addDnsServer(InetAddress.getByName(dns))
             }
-            excludedPackages.forEach { pkg -> ifaceBuilder.excludeApplication(pkg) }
-            includedPackages.forEach { pkg -> ifaceBuilder.includeApplication(pkg) }
+            excludedPackages.forEach { pkg ->
+                runCatching { ifaceBuilder.excludeApplication(pkg) }
+            }
+            includedPackages.forEach { pkg ->
+                runCatching { ifaceBuilder.includeApplication(pkg) }
+            }
 
             val peerBuilder = Peer.Builder()
                 .parsePublicKey(serverPublicKey)
@@ -233,12 +237,13 @@ class WireGuardManager @Inject constructor(
 
         val vpnTransportPresent = hasVpnTransport()
         val handshakeOk = isHandshakeFresh(latestHandshake)
-        val exitIpPresent = !_telemetry.value.publicExitIp.isNullOrBlank()
-        val verified = vpnTransportPresent && (handshakeOk || exitIpPresent)
+        // Strict verification: only mark verified when Android reports TRANSPORT_VPN
+        // AND WireGuard GoBackend completed a fresh cryptographic handshake.
+        val verified = vpnTransportPresent && handshakeOk
 
         val detail = when {
             verified -> "WireGuard ChaCha20 tunnel verified (TRANSPORT_VPN + Handshake OK)"
-            vpnTransportPresent -> "VPN interface active · completing handshake..."
+            vpnTransportPresent -> "VPN interface active · completing cryptographic handshake..."
             else -> "Waiting for Android TRANSPORT_VPN route binding..."
         }
 
@@ -258,9 +263,10 @@ class WireGuardManager @Inject constructor(
     fun updatePublicExitIp(ip: String?) {
         val current = _telemetry.value
         val vpnTransportPresent = hasVpnTransport()
+        val handshakeOk = isHandshakeFresh(current.latestHandshakeMs)
         val verified = current.state == VpnConnectionState.CONNECTED &&
             vpnTransportPresent &&
-            (!ip.isNullOrBlank() || isHandshakeFresh(current.latestHandshakeMs))
+            handshakeOk
         _telemetry.value = current.copy(
             publicExitIp = ip,
             hasActiveAndroidVpnTransport = vpnTransportPresent,
@@ -271,5 +277,9 @@ class WireGuardManager @Inject constructor(
                 current.connectionStatusDetail
             }
         )
+    }
+
+    fun updateStatusDetail(detail: String) {
+        _telemetry.value = _telemetry.value.copy(connectionStatusDetail = detail)
     }
 }

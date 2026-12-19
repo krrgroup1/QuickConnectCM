@@ -815,7 +815,7 @@ fun HomeScreen(
                 }
             }
 
-            if (signedInEmail != null && trialStatus == null && billingMe?.activeSubscription == null) {
+            if (signedInEmail != null && trialStatus == null && billingMe?.activeSubscription == null && billingMe?.entitlement?.status != "enabled") {
                 Surface(
                     color = Color(0xFFEFF6FF),
                     shape = RoundedCornerShape(12.dp),

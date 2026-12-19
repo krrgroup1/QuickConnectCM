@@ -14,6 +14,7 @@ import {
   dataUsageMonthly,
   dataUsageRecords,
   fxExchangeRates,
+  paymentMethods,
   siteConfigs,
   subscriptionPlans,
   subscriptionTiers,
@@ -553,8 +554,15 @@ export function attachCmsAndUsageRoutes(router: express.Router): void {
       'faqsJson',
       'navigationItemsJson',
       'contactEmail',
+      'supportPhone',
+      'supportWhatsapp',
       'supportHours',
       'contactLocation',
+      'momoMtnNumber',
+      'momoMtnAccountName',
+      'momoOrangeNumber',
+      'momoOrangeAccountName',
+      'momoContactInstructions',
       'socialLinksJson',
       'footerSummary',
       'androidAppVersion',
@@ -573,6 +581,12 @@ export function attachCmsAndUsageRoutes(router: express.Router): void {
       'cookieConsentEnabled',
       'cookieBannerText',
       'adsenseDisclosureText',
+      'freeUnlimitedVpnEnabled',
+      'adsenseEnabled',
+      'adsenseClientId',
+      'adsenseSlotHeader',
+      'adsenseSlotArticle',
+      'adsenseSlotFooter',
       'dataRetentionDays',
       'seoDefaultTitle',
       'seoDefaultDescription',
@@ -591,6 +605,71 @@ export function attachCmsAndUsageRoutes(router: express.Router): void {
       }
     }
 
+    if (typeof patch.adsenseClientId === 'string') {
+      const normalizedClientId = patch.adsenseClientId.trim();
+      if (normalizedClientId && !/^ca-pub-\d{10,20}$/.test(normalizedClientId)) {
+        res.status(400).json({
+          error: 'AdSense Publisher ID must match ca-pub- followed by 10 to 20 digits (e.g. ca-pub-1234567890123456).',
+        });
+        return;
+      }
+      patch.adsenseClientId = normalizedClientId;
+    }
+
+    for (const slotKey of ['adsenseSlotHeader', 'adsenseSlotArticle', 'adsenseSlotFooter'] as const) {
+      if (typeof patch[slotKey] === 'string') {
+        const normalizedSlot = (patch[slotKey] as string).trim();
+        if (normalizedSlot && !/^\d{6,20}$/.test(normalizedSlot)) {
+          res.status(400).json({
+            error: `${slotKey} must be a numeric AdSense ad unit slot ID (6 to 20 digits) or blank.`,
+          });
+          return;
+        }
+        patch[slotKey] = normalizedSlot;
+      }
+    }
+
+    if (patch.adsenseEnabled === true) {
+      const [existingSite] = await db
+        .select({ adsenseClientId: siteConfigs.adsenseClientId })
+        .from(siteConfigs)
+        .where(eq(siteConfigs.id, 'default'))
+        .limit(1);
+      const effectiveClientId =
+        typeof patch.adsenseClientId === 'string'
+          ? patch.adsenseClientId
+          : existingSite?.adsenseClientId || '';
+      if (!/^ca-pub-\d{10,20}$/.test(effectiveClientId)) {
+        res.status(400).json({
+          error: 'Enter your valid Google AdSense Publisher ID (ca-pub-...) before enabling AdSense.',
+        });
+        return;
+      }
+    }
+
+    if (typeof patch.contactEmail === 'string') {
+      const normalizedEmail = patch.contactEmail.trim();
+      if (normalizedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+        res.status(400).json({ error: 'Support email must be a valid email address or left blank.' });
+        return;
+      }
+      patch.contactEmail = normalizedEmail;
+    }
+
+    for (const textKey of [
+      'supportPhone',
+      'supportWhatsapp',
+      'momoMtnNumber',
+      'momoMtnAccountName',
+      'momoOrangeNumber',
+      'momoOrangeAccountName',
+      'momoContactInstructions',
+    ] as const) {
+      if (typeof patch[textKey] === 'string') {
+        patch[textKey] = (patch[textKey] as string).trim().slice(0, textKey === 'momoContactInstructions' ? 1000 : 120);
+      }
+    }
+
     const [updated] = await db
       .insert(siteConfigs)
       .values({ id: 'default', ...patch } as typeof siteConfigs.$inferInsert)
@@ -599,6 +678,38 @@ export function attachCmsAndUsageRoutes(router: express.Router): void {
         set: patch as Partial<typeof siteConfigs.$inferInsert>,
       })
       .returning();
+
+    // Sync Mobile Money contact fields directly into manual billing payment_methods rows so Super Admin never enters them twice.
+    if (
+      patch.momoMtnNumber !== undefined ||
+      patch.momoMtnAccountName !== undefined ||
+      patch.momoContactInstructions !== undefined
+    ) {
+      await db
+        .update(paymentMethods)
+        .set({
+          registeredNumber: updated.momoMtnNumber,
+          accountHolderName: updated.momoMtnAccountName,
+          instructions: updated.momoContactInstructions,
+          updatedAt: new Date(),
+        })
+        .where(eq(paymentMethods.id, 'pm_mtn_momo_cm'));
+    }
+    if (
+      patch.momoOrangeNumber !== undefined ||
+      patch.momoOrangeAccountName !== undefined ||
+      patch.momoContactInstructions !== undefined
+    ) {
+      await db
+        .update(paymentMethods)
+        .set({
+          registeredNumber: updated.momoOrangeNumber,
+          accountHolderName: updated.momoOrangeAccountName,
+          instructions: updated.momoContactInstructions,
+          updatedAt: new Date(),
+        })
+        .where(eq(paymentMethods.id, 'pm_orange_money_cm'));
+    }
 
     await db.insert(adminAuditLogs).values({
       actorUserId: req.auth!.sub,

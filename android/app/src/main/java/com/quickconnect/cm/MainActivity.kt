@@ -1,13 +1,16 @@
 package com.quickconnect.cm
 
+import android.Manifest
 import android.app.Application
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -93,12 +96,46 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var notificationManager: NotificationManager
     @Inject lateinit var lowDataMonitor: LowDataMonitor
 
+    private var pendingVpnAction: (() -> Unit)? = null
+    private var onVpnConsentDenied: (() -> Unit)? = null
+    private val deepLinkServerIdState = mutableStateOf<String?>(null)
+
     private val vpnConsentLauncher =
-        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { }
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            val action = pendingVpnAction
+            val denied = onVpnConsentDenied
+            pendingVpnAction = null
+            onVpnConsentDenied = null
+            if (result.resultCode == RESULT_OK) {
+                action?.invoke()
+            } else {
+                denied?.invoke()
+            }
+        }
+
+    private val notificationPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    private fun extractDeepLinkServerId(intent: Intent?): String? {
+        val uri = intent?.data ?: return null
+        val scheme = uri.scheme?.lowercase() ?: return null
+        return if (scheme == "web+qcvpn" || scheme == "https") {
+            uri.getQueryParameter("serverId")?.takeIf { it.isNotBlank() && it != "auto" }
+        } else {
+            null
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        extractDeepLinkServerId(intent)?.let { deepLinkServerIdState.value = it }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         notificationManager.ensureChannels()
+        extractDeepLinkServerId(intent)?.let { deepLinkServerIdState.value = it }
 
         setContent {
             QuickConnectTheme {
@@ -205,10 +242,32 @@ class MainActivity : ComponentActivity() {
 
                     suspend fun refreshUserWorkspace(token: String) {
                         val bearer = "Bearer $token"
+                        val fp = runCatching { cryptoManager.getOrCreateDeviceFingerprint() }.getOrNull()
+                        if (!fp.isNullOrBlank()) {
+                            runCatching {
+                                apiService.registerDevice(
+                                    bearer = bearer,
+                                    request = DeviceRegisterRequest(
+                                        deviceFingerprint = fp,
+                                        deviceModel = "${Build.MANUFACTURER} ${Build.MODEL}".take(80),
+                                        androidSdk = Build.VERSION.SDK_INT.coerceIn(24, 40),
+                                        appVersion = BuildConfig.VERSION_NAME
+                                    )
+                                )
+                            }
+                        }
                         runCatching { apiService.getServers(bearer) }.onSuccess { resp ->
                             servers.clear()
                             servers.addAll(resp.servers)
-                            if (selectedServer == null) {
+                            val deepId = deepLinkServerIdState.value
+                            if (!deepId.isNullOrBlank()) {
+                                val matched = resp.servers.firstOrNull { it.id == deepId }
+                                if (matched != null) {
+                                    selectedServer = matched
+                                    deepLinkServerIdState.value = null
+                                }
+                            }
+                            if (selectedServer == null || resp.servers.none { it.id == selectedServer?.id && it.status == "online" }) {
                                 selectedServer = resp.servers.firstOrNull { it.status == "online" } ?: resp.servers.firstOrNull()
                             }
                         }
@@ -224,6 +283,17 @@ class MainActivity : ComponentActivity() {
                             catalog = cat
                         }
                         tunnelController.refreshRemoteVpnPolicies()
+                    }
+
+                    val pendingDeepLinkId by deepLinkServerIdState
+                    LaunchedEffect(pendingDeepLinkId, servers.size) {
+                        val id = pendingDeepLinkId ?: return@LaunchedEffect
+                        val matched = servers.firstOrNull { it.id == id }
+                        if (matched != null) {
+                            selectedServer = matched
+                            deepLinkServerIdState.value = null
+                            statusBanner = "Selected ${matched.name} from link. Tap START to connect."
+                        }
                     }
 
                     LaunchedEffect(Unit) {
@@ -333,37 +403,57 @@ class MainActivity : ComponentActivity() {
                                         showAuthDialog = true
                                         return@HomeScreen
                                     }
-                                    val consentIntent = VpnService.prepare(this@MainActivity)
-                                    if (consentIntent != null) {
-                                        vpnConsentLauncher.launch(consentIntent)
-                                    } else {
+                                    val isActiveOrPending = telemetry.state == VpnConnectionState.CONNECTED ||
+                                        telemetry.state == VpnConnectionState.CONNECTING ||
+                                        telemetry.state == VpnConnectionState.RECONNECTING
+                                    if (isActiveOrPending) {
                                         scope.launch {
-                                            if (telemetry.state == VpnConnectionState.CONNECTED) {
-                                                tunnelController.disconnectAndRevoke(accessToken)
-                                                statusBanner = null
+                                            tunnelController.disconnectAndRevoke(accessToken)
+                                            statusBanner = null
+                                        }
+                                        return@HomeScreen
+                                    }
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                        ContextCompat.checkSelfPermission(
+                                            this@MainActivity,
+                                            Manifest.permission.POST_NOTIFICATIONS
+                                        ) != PackageManager.PERMISSION_GRANTED
+                                    ) {
+                                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    }
+                                    val startRealTunnel: () -> Unit = {
+                                        scope.launch {
+                                            val srv = selectedServer ?: servers.firstOrNull { it.status == "online" }
+                                            if (srv == null) {
+                                                statusBanner = "No online WireGuard server registered in Server Fleet yet."
                                             } else {
-                                                val srv = selectedServer ?: servers.firstOrNull { it.status == "online" }
-                                                if (srv == null) {
-                                                    statusBanner = "No online WireGuard server available right now."
-                                                } else {
-                                                    statusBanner = null
-                                                    runCatching {
-                                                        tunnelController.connectToServer(
-                                                            bearerToken = accessToken!!,
-                                                            server = srv,
-                                                            fallbackServers = servers.toList(),
-                                                            dataSaverEnabled = dataSaverEnabled,
-                                                            blockAdsTrackers = blockAdsTrackers,
-                                                            excludedPackages = excludedPackages.toSet(),
-                                                            keepaliveOverrideSeconds = if (dataSaverEnabled && ultraLowKeepalive) 0 else null,
-                                                            mtuOverride = if (dataSaverEnabled && ultraLowKeepalive) 1280 else null
-                                                        )
-                                                    }.onFailure { err ->
-                                                        statusBanner = err.message ?: "Unable to connect VPN"
-                                                    }
+                                                statusBanner = null
+                                                runCatching {
+                                                    tunnelController.connectToServer(
+                                                        bearerToken = accessToken!!,
+                                                        server = srv,
+                                                        fallbackServers = servers.toList(),
+                                                        dataSaverEnabled = dataSaverEnabled,
+                                                        blockAdsTrackers = blockAdsTrackers,
+                                                        excludedPackages = excludedPackages.toSet(),
+                                                        keepaliveOverrideSeconds = if (dataSaverEnabled && ultraLowKeepalive) 0 else null,
+                                                        mtuOverride = if (dataSaverEnabled && ultraLowKeepalive) 1280 else null
+                                                    )
+                                                }.onFailure { err ->
+                                                    statusBanner = err.message ?: "Unable to connect VPN"
                                                 }
                                             }
                                         }
+                                    }
+                                    val consentIntent = VpnService.prepare(this@MainActivity)
+                                    if (consentIntent != null) {
+                                        pendingVpnAction = startRealTunnel
+                                        onVpnConsentDenied = {
+                                            statusBanner = "VPN permission is required to start the encrypted WireGuard tunnel."
+                                        }
+                                        vpnConsentLauncher.launch(consentIntent)
+                                    } else {
+                                        startRealTunnel()
                                     }
                                 },
                                 onOpenServers = { navController.navigate("servers") },

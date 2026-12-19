@@ -14,6 +14,8 @@ import {
   Lock,
   Mail,
   Menu,
+  MessageCircle,
+  Phone,
   Radio,
   Server,
   Shield,
@@ -30,6 +32,7 @@ import {
 import { PWAInstallButton } from '../PWAInstallButton';
 import { QcVpnDeviceApp } from '../QcVpnDeviceApp';
 import { SeoHead } from './SeoHead';
+import { AdSenseSlot, ensureAdSenseScript } from './AdSenseSlot';
 import type { BlogArticle, PublicSitePayload, SubscriptionPlan } from '../../types/vpn';
 
 export type PublicPageRoute =
@@ -251,6 +254,10 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({ onOpenAuth, adminE
   const site = data?.siteConfig || null;
   const plans = data?.plans || [];
   const addons = data?.addons || [];
+
+  useEffect(() => {
+    ensureAdSenseScript(site?.adsenseEnabled, site?.adsenseClientId);
+  }, [site?.adsenseEnabled, site?.adsenseClientId]);
 
   const featured500Plan = useMemo(
     () =>
@@ -505,9 +512,13 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({ onOpenAuth, adminE
                           <div className="text-zinc-100 text-sm mt-1">WireGuard Curve25519</div>
                         </div>
                         <div>
-                          <div className="text-zinc-500 uppercase">Flagship Allowance</div>
+                          <div className="text-zinc-500 uppercase">
+                            {site?.freeUnlimitedVpnEnabled === false ? 'Flagship Allowance' : 'VPN Service Tier'}
+                          </div>
                           <div className="text-white text-sm mt-1 tabular-nums">
-                            {data?.dataPolicy?.defaultPackageQuotaGb ?? 500} GB Quota
+                            {site?.freeUnlimitedVpnEnabled === false
+                              ? `${data?.dataPolicy?.defaultPackageQuotaGb ?? 500} GB Quota`
+                              : 'Free & Unlimited'}
                           </div>
                         </div>
                         <div>
@@ -582,6 +593,15 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({ onOpenAuth, adminE
                     </div>
                   </div>
                 </section>
+
+                <div className="max-w-7xl mx-auto px-4 sm:px-6">
+                  <AdSenseSlot
+                    enabled={site?.adsenseEnabled}
+                    clientId={site?.adsenseClientId}
+                    slotId={site?.adsenseSlotHeader}
+                    format="horizontal"
+                  />
+                </div>
 
                 {/* Features Grid */}
                 <section className="max-w-7xl mx-auto px-4 sm:px-6 py-16 space-y-8 border-b border-zinc-800/70">
@@ -930,6 +950,12 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({ onOpenAuth, adminE
                       View All {(site?.faqsJson || []).length} Questions →
                     </button>
                   </div>
+                  <AdSenseSlot
+                    enabled={site?.adsenseEnabled}
+                    clientId={site?.adsenseClientId}
+                    slotId={site?.adsenseSlotFooter}
+                    format="auto"
+                  />
                 </section>
               </>
             )}
@@ -953,6 +979,44 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({ onOpenAuth, adminE
                     </div>
                   ))}
                 </div>
+                <div className="bg-[#12161C] border border-zinc-800 rounded-xl p-6 space-y-4">
+                  <div className="text-xs font-mono uppercase text-[#F97316]">
+                    Editorial Standards &amp; How We Stay Free
+                  </div>
+                  <h2 className="text-xl font-semibold text-white font-['Plus_Jakarta_Sans']">
+                    Practical guides written from real network testing—never hype
+                  </h2>
+                  <div className="space-y-3 text-sm text-zinc-300 leading-relaxed">
+                    <p>
+                      Every guide in our Knowledge Centre is written to solve real problems faced by mobile users in Cameroon and beyond: keeping Wi-Fi browsing private in cafes and campuses, tuning WireGuard MTU 1280 for steady MTN and Orange handovers, and stretching prepaid data bundles with honest DNS ad blocking instead of risky cheat apps.
+                    </p>
+                    <p>
+                      Personal QC VPN access is free and unlimited for active accounts who bring their own Wi-Fi or mobile data. To cover server hosting, security updates, and editorial maintenance without charging everyday users, public web pages and guides may display clearly labeled Google AdSense advertisements. We never inject advertisements inside your encrypted VPN tunnel.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-3 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => navigate('/blog')}
+                      className="px-4 py-2 rounded-lg bg-[#F97316] hover:bg-[#EA580C] text-white text-xs font-semibold"
+                    >
+                      Browse All {allArticles.length} Guides
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navigate('/contact')}
+                      className="px-4 py-2 rounded-lg border border-zinc-700 hover:border-zinc-500 text-zinc-200 text-xs font-medium"
+                    >
+                      Contact Our Team
+                    </button>
+                  </div>
+                </div>
+                <AdSenseSlot
+                  enabled={site?.adsenseEnabled}
+                  clientId={site?.adsenseClientId}
+                  slotId={site?.adsenseSlotFooter}
+                  format="auto"
+                />
               </section>
             )}
 
@@ -990,6 +1054,12 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({ onOpenAuth, adminE
                     ))}
                   </div>
                 </div>
+                <AdSenseSlot
+                  enabled={site?.adsenseEnabled}
+                  clientId={site?.adsenseClientId}
+                  slotId={site?.adsenseSlotFooter}
+                  format="auto"
+                />
               </section>
             )}
 
@@ -1064,7 +1134,9 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({ onOpenAuth, adminE
                       Subscription Plans, Tiers &amp; Extra Data Packages
                     </h1>
                     <p className="text-sm text-zinc-400 mt-1">
-                      Includes {data?.trialPolicy.trialDurationDays ?? 7}-day eligible free trial ({data?.trialPolicy.trialDataQuotaGb ?? 25} GB) and the 500 GB Service Allowance Package.
+                      {site?.freeUnlimitedVpnEnabled === false
+                        ? `Includes ${data?.trialPolicy.trialDurationDays ?? 7}-day eligible free trial (${data?.trialPolicy.trialDataQuotaGb ?? 25} GB) and the 500 GB Service Allowance Package.`
+                        : 'Personal QC VPN access is free & unlimited (supported by ads on public pages; bring your own Wi-Fi or mobile data). Paid plans below cover optional Developer API access and priority bundles.'}
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -1395,6 +1467,12 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({ onOpenAuth, adminE
                     </article>
                   ))}
                 </div>
+                <AdSenseSlot
+                  enabled={site?.adsenseEnabled}
+                  clientId={site?.adsenseClientId}
+                  slotId={site?.adsenseSlotArticle}
+                  format="auto"
+                />
               </section>
             )}
 
@@ -1441,6 +1519,13 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({ onOpenAuth, adminE
                     />
 
                     <div className="space-y-4">{renderMarkdownBlocks(activeArticle.contentMarkdown)}</div>
+
+                    <AdSenseSlot
+                      enabled={site?.adsenseEnabled}
+                      clientId={site?.adsenseClientId}
+                      slotId={site?.adsenseSlotArticle}
+                      format="fluid"
+                    />
 
                     {activeArticle.internalLinksJson && activeArticle.internalLinksJson.length > 0 && (
                       <div className="bg-[#12161C] border border-zinc-800 rounded-xl p-5 space-y-3">
@@ -1517,16 +1602,77 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({ onOpenAuth, adminE
                     Reach our network engineering and billing verification team directly. Inquiries are persisted safely in Neon PostgreSQL.
                   </p>
                   <div className="bg-[#12161C] border border-zinc-800 rounded-xl p-5 space-y-3 text-xs">
-                    <div className="flex items-center gap-2 text-zinc-200">
-                      <Mail className="w-4 h-4 text-[#F97316]" /> {site?.contactEmail}
-                    </div>
-                    <div className="flex items-center gap-2 text-zinc-400">
-                      <Wifi className="w-4 h-4 text-[#F97316]" /> {site?.supportHours}
-                    </div>
-                    <div className="flex items-center gap-2 text-zinc-400">
-                      <Globe2 className="w-4 h-4 text-[#F97316]" /> {site?.contactLocation}
-                    </div>
+                    {site?.contactEmail?.trim() && (
+                      <div className="flex items-center gap-2 text-zinc-200">
+                        <Mail className="w-4 h-4 text-[#F97316] shrink-0" />
+                        <a href={`mailto:${site.contactEmail.trim()}`} className="hover:text-[#F97316]">
+                          {site.contactEmail.trim()}
+                        </a>
+                      </div>
+                    )}
+                    {site?.supportPhone?.trim() && (
+                      <div className="flex items-center gap-2 text-zinc-200">
+                        <Phone className="w-4 h-4 text-[#F97316] shrink-0" />
+                        <a href={`tel:${site.supportPhone.trim()}`} className="font-mono hover:text-[#F97316]">
+                          {site.supportPhone.trim()}
+                        </a>
+                      </div>
+                    )}
+                    {site?.supportWhatsapp?.trim() && (
+                      <div className="flex items-center gap-2 text-zinc-200">
+                        <MessageCircle className="w-4 h-4 text-emerald-400 shrink-0" />
+                        <a
+                          href={`https://wa.me/${site.supportWhatsapp.replace(/[^0-9]/g, '')}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="font-mono hover:text-emerald-300"
+                        >
+                          WhatsApp: {site.supportWhatsapp.trim()}
+                        </a>
+                      </div>
+                    )}
+                    {site?.supportHours?.trim() && (
+                      <div className="flex items-center gap-2 text-zinc-400">
+                        <Wifi className="w-4 h-4 text-[#F97316] shrink-0" /> {site.supportHours}
+                      </div>
+                    )}
+                    {site?.contactLocation?.trim() && (
+                      <div className="flex items-center gap-2 text-zinc-400">
+                        <Globe2 className="w-4 h-4 text-[#F97316] shrink-0" /> {site.contactLocation}
+                      </div>
+                    )}
                   </div>
+
+                  {(site?.momoMtnNumber?.trim() || site?.momoOrangeNumber?.trim()) && (
+                    <div className="bg-[#12161C] border border-zinc-800 rounded-xl p-5 space-y-3 text-xs">
+                      <div className="font-mono uppercase text-[11px] text-[#F97316]">
+                        Mobile Money Verification Contacts
+                      </div>
+                      {site.momoMtnNumber?.trim() && (
+                        <div className="space-y-0.5">
+                          <div className="text-zinc-300 font-semibold">MTN Mobile Money</div>
+                          <div className="font-mono text-white">{site.momoMtnNumber.trim()}</div>
+                          {site.momoMtnAccountName?.trim() && (
+                            <div className="text-zinc-400">{site.momoMtnAccountName.trim()}</div>
+                          )}
+                        </div>
+                      )}
+                      {site.momoOrangeNumber?.trim() && (
+                        <div className="space-y-0.5 pt-2 border-t border-zinc-800/70">
+                          <div className="text-zinc-300 font-semibold">Orange Money</div>
+                          <div className="font-mono text-white">{site.momoOrangeNumber.trim()}</div>
+                          {site.momoOrangeAccountName?.trim() && (
+                            <div className="text-zinc-400">{site.momoOrangeAccountName.trim()}</div>
+                          )}
+                        </div>
+                      )}
+                      {site.momoContactInstructions?.trim() && (
+                        <p className="text-zinc-400 leading-relaxed pt-2 border-t border-zinc-800/70">
+                          {site.momoContactInstructions.trim()}
+                        </p>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 <form
@@ -1677,7 +1823,9 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({ onOpenAuth, adminE
             </div>
             <p className="text-zinc-400 leading-relaxed">{site?.footerSummary}</p>
             <div className="text-zinc-500 font-mono">
-              {site?.contactLocation} · {site?.contactEmail}
+              {[site?.contactLocation?.trim(), site?.contactEmail?.trim(), site?.supportPhone?.trim()]
+                .filter(Boolean)
+                .join(' · ')}
             </div>
           </div>
 

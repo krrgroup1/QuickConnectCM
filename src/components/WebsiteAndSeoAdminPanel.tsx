@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import {
+  AlertCircle,
   CheckCircle2,
   Edit3,
   ExternalLink,
   FileText,
   Globe,
   Inbox,
+  Phone,
   Plus,
   Save,
   ShieldCheck,
@@ -27,7 +29,14 @@ interface WebsiteAndSeoAdminPanelProps {
   onRefresh: () => Promise<void>;
 }
 
-type CmsSectionTab = 'branding' | 'sections' | 'blog' | 'seo' | 'legal_android' | 'inbox';
+type CmsSectionTab =
+  | 'adsense_contacts'
+  | 'branding'
+  | 'sections'
+  | 'blog'
+  | 'seo'
+  | 'legal_android'
+  | 'inbox';
 
 export const WebsiteAndSeoAdminPanel: React.FC<WebsiteAndSeoAdminPanelProps> = ({
   siteConfig,
@@ -35,7 +44,7 @@ export const WebsiteAndSeoAdminPanel: React.FC<WebsiteAndSeoAdminPanelProps> = (
   contactMessages,
   onRefresh,
 }) => {
-  const [tab, setTab] = useState<CmsSectionTab>('branding');
+  const [tab, setTab] = useState<CmsSectionTab>('adsense_contacts');
   const [draft, setDraft] = useState<SiteConfig | null>(siteConfig);
   const [featuresText, setFeaturesText] = useState('[]');
   const [faqsText, setFaqsText] = useState('[]');
@@ -184,11 +193,12 @@ export const WebsiteAndSeoAdminPanel: React.FC<WebsiteAndSeoAdminPanelProps> = (
         <div className="flex flex-wrap gap-1 p-1 bg-[#12161C] border border-zinc-800 rounded-lg self-start">
           {(
             [
+              ['adsense_contacts', 'AdSense, Support & MoMo', Phone],
               ['branding', 'Hero & 500 GB Copy', Globe],
-              ['sections', 'Features, FAQ & Contact', FileText],
+              ['sections', 'About, Features & FAQ', FileText],
               ['blog', `Blog Articles (${articles.length})`, FileText],
               ['seo', 'SEO, Sitemap & Robots', Globe],
-              ['legal_android', 'Legal, AdSense & Android App', ShieldCheck],
+              ['legal_android', 'Legal & Android App', ShieldCheck],
               ['inbox', `Contact Inbox${newUnreadMsgs > 0 ? ` (${newUnreadMsgs})` : ''}`, Inbox],
             ] as const
           ).map(([id, label, Icon]) => (
@@ -472,12 +482,276 @@ export const WebsiteAndSeoAdminPanel: React.FC<WebsiteAndSeoAdminPanelProps> = (
         </div>
       )}
 
-      {/* SITE CONFIG FORM TABS (branding, sections, seo, legal_android) */}
+      {/* SITE CONFIG FORM TABS (adsense_contacts, branding, sections, seo, legal_android) */}
       {draft && tab !== 'blog' && tab !== 'inbox' && (
         <form
           onSubmit={handleSaveSiteConfig}
           className="bg-[#12161C] border border-zinc-800/80 rounded-xl p-6 space-y-6 text-xs"
         >
+          {tab === 'adsense_contacts' && (
+            <div className="space-y-6">
+              {/* Live Launch Readiness Checklist */}
+              <div className="bg-[#0B0D10] border border-zinc-800 rounded-xl p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-semibold text-white">
+                      AdSense &amp; Live Contact Readiness
+                    </h3>
+                    <p className="text-[11px] text-zinc-400">
+                      Blank fields are hidden on the public site so zero placeholder details ever appear to visitors or AdSense reviewers.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-3 text-xs font-mono">
+                    <a href="/ads.txt" target="_blank" rel="noreferrer" className="text-[#F97316] hover:underline">
+                      /ads.txt →
+                    </a>
+                    <a href="/contact" target="_blank" rel="noreferrer" className="text-zinc-300 hover:text-white">
+                      View /contact →
+                    </a>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-[11px]">
+                  {[
+                    {
+                      label: 'AdSense Publisher ID',
+                      ok: /^ca-pub-\d{10,20}$/.test((draft.adsenseClientId || '').trim()),
+                    },
+                    {
+                      label: 'Live Support Email',
+                      ok:
+                        Boolean((draft.contactEmail || '').trim()) &&
+                        (draft.contactEmail || '').trim().toLowerCase() !== 'support@quickconnectcm.online',
+                    },
+                    {
+                      label: 'Support Phone / WhatsApp',
+                      ok: Boolean((draft.supportPhone || '').trim() || (draft.supportWhatsapp || '').trim()),
+                    },
+                    {
+                      label: 'Mobile Money Contact',
+                      ok: Boolean((draft.momoMtnNumber || '').trim() || (draft.momoOrangeNumber || '').trim()),
+                    },
+                  ].map((item) => (
+                    <div
+                      key={item.label}
+                      className={`flex items-center gap-2 rounded-lg border px-3 py-2 ${
+                        item.ok
+                          ? 'border-emerald-800/70 bg-emerald-950/30 text-emerald-200'
+                          : 'border-amber-800/60 bg-amber-950/20 text-amber-200'
+                      }`}
+                    >
+                      {item.ok ? (
+                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-400" />
+                      ) : (
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0 text-amber-400" />
+                      )}
+                      <span>{item.label}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Google AdSense & Free Unlimited Tier */}
+              <div className="space-y-4 border-b border-zinc-800 pb-5">
+                <h3 className="text-sm font-semibold text-white">
+                  Google AdSense &amp; Free Unlimited VPN Tier
+                </h3>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <label className="inline-flex items-start gap-2.5 text-zinc-200 cursor-pointer bg-[#0B0D10] border border-zinc-800 rounded-lg p-3">
+                    <input
+                      type="checkbox"
+                      checked={draft.freeUnlimitedVpnEnabled ?? true}
+                      onChange={(e) =>
+                        setDraft({ ...draft, freeUnlimitedVpnEnabled: e.target.checked })
+                      }
+                      className="accent-[#F97316] mt-0.5"
+                    />
+                    <span>
+                      <strong className="block text-xs text-white">
+                        Enable Free &amp; Unlimited QC VPN
+                      </strong>
+                      <span className="text-[11px] text-zinc-400">
+                        Active users get unlimited VPN access using their own Wi-Fi or mobile data.
+                      </span>
+                    </span>
+                  </label>
+                  <label className="inline-flex items-start gap-2.5 text-zinc-200 cursor-pointer bg-[#0B0D10] border border-zinc-800 rounded-lg p-3">
+                    <input
+                      type="checkbox"
+                      checked={draft.adsenseEnabled ?? false}
+                      onChange={(e) => setDraft({ ...draft, adsenseEnabled: e.target.checked })}
+                      className="accent-[#F97316] mt-0.5"
+                    />
+                    <span>
+                      <strong className="block text-xs text-white">
+                        Enable Google AdSense Ads
+                      </strong>
+                      <span className="text-[11px] text-zinc-400">
+                        Serves responsive ads on editorial/public pages only (never inside the VPN tunnel).
+                      </span>
+                    </span>
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <label className="space-y-1">
+                    <span className="text-zinc-400">Google AdSense Publisher ID</span>
+                    <input
+                      value={draft.adsenseClientId ?? ''}
+                      onChange={(e) => setDraft({ ...draft, adsenseClientId: e.target.value })}
+                      placeholder="ca-pub-XXXXXXXXXXXXXXXX"
+                      className="w-full bg-[#0B0D10] border border-zinc-800 rounded-lg px-3 py-2 font-mono text-white"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-zinc-400">Home / Banner Ad Unit Slot ID (optional)</span>
+                    <input
+                      value={draft.adsenseSlotHeader ?? ''}
+                      onChange={(e) => setDraft({ ...draft, adsenseSlotHeader: e.target.value })}
+                      placeholder="1234567890"
+                      className="w-full bg-[#0B0D10] border border-zinc-800 rounded-lg px-3 py-2 font-mono text-white"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-zinc-400">Blog &amp; In-Article Ad Unit Slot ID (optional)</span>
+                    <input
+                      value={draft.adsenseSlotArticle ?? ''}
+                      onChange={(e) => setDraft({ ...draft, adsenseSlotArticle: e.target.value })}
+                      placeholder="2345678901"
+                      className="w-full bg-[#0B0D10] border border-zinc-800 rounded-lg px-3 py-2 font-mono text-white"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-zinc-400">Footer / Secondary Ad Unit Slot ID (optional)</span>
+                    <input
+                      value={draft.adsenseSlotFooter ?? ''}
+                      onChange={(e) => setDraft({ ...draft, adsenseSlotFooter: e.target.value })}
+                      placeholder="3456789012"
+                      className="w-full bg-[#0B0D10] border border-zinc-800 rounded-lg px-3 py-2 font-mono text-white"
+                    />
+                  </label>
+                </div>
+              </div>
+
+              {/* Live Support Contact Details */}
+              <div className="space-y-4 border-b border-zinc-800 pb-5">
+                <div>
+                  <h3 className="text-sm font-semibold text-white">Live Support Contact Details</h3>
+                  <p className="text-[11px] text-zinc-400">
+                    Shown cleanly on your Contact page and website footer. Leave any optional field blank to hide it.
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <label className="space-y-1">
+                    <span className="text-zinc-400">Live Support Email</span>
+                    <input
+                      type="email"
+                      value={draft.contactEmail ?? ''}
+                      onChange={(e) => setDraft({ ...draft, contactEmail: e.target.value })}
+                      placeholder="archinova360@gmail.com"
+                      className="w-full bg-[#0B0D10] border border-zinc-800 rounded-lg px-3 py-2 text-white"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-zinc-400">Support Phone Number</span>
+                    <input
+                      value={draft.supportPhone ?? ''}
+                      onChange={(e) => setDraft({ ...draft, supportPhone: e.target.value })}
+                      placeholder="+237 ..."
+                      className="w-full bg-[#0B0D10] border border-zinc-800 rounded-lg px-3 py-2 font-mono text-white"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-zinc-400">WhatsApp Support Number</span>
+                    <input
+                      value={draft.supportWhatsapp ?? ''}
+                      onChange={(e) => setDraft({ ...draft, supportWhatsapp: e.target.value })}
+                      placeholder="+237 ..."
+                      className="w-full bg-[#0B0D10] border border-zinc-800 rounded-lg px-3 py-2 font-mono text-white"
+                    />
+                  </label>
+                  <label className="space-y-1 md:col-span-2">
+                    <span className="text-zinc-400">Support Hours</span>
+                    <input
+                      value={draft.supportHours ?? ''}
+                      onChange={(e) => setDraft({ ...draft, supportHours: e.target.value })}
+                      className="w-full bg-[#0B0D10] border border-zinc-800 rounded-lg px-3 py-2 text-white"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-zinc-400">Operating City / Country</span>
+                    <input
+                      value={draft.contactLocation ?? ''}
+                      onChange={(e) => setDraft({ ...draft, contactLocation: e.target.value })}
+                      className="w-full bg-[#0B0D10] border border-zinc-800 rounded-lg px-3 py-2 text-white"
+                    />
+                  </label>
+                </div>
+              </div>
+
+              {/* Mobile Money Contact Details (Synced to Billing payment_methods) */}
+              <div className="space-y-4">
+                <div>
+                  <h3 className="text-sm font-semibold text-white">
+                    Mobile Money Contact Details (MTN MoMo &amp; Orange Money)
+                  </h3>
+                  <p className="text-[11px] text-zinc-400">
+                    Used on the Contact page and automatically synced to your manual Billing payment methods so you never enter them twice.
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <label className="space-y-1">
+                    <span className="text-zinc-400">MTN MoMo Number</span>
+                    <input
+                      value={draft.momoMtnNumber ?? ''}
+                      onChange={(e) => setDraft({ ...draft, momoMtnNumber: e.target.value })}
+                      placeholder="+237 6XX XX XX XX"
+                      className="w-full bg-[#0B0D10] border border-zinc-800 rounded-lg px-3 py-2 font-mono text-white"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-zinc-400">MTN MoMo Account Holder Name</span>
+                    <input
+                      value={draft.momoMtnAccountName ?? ''}
+                      onChange={(e) => setDraft({ ...draft, momoMtnAccountName: e.target.value })}
+                      placeholder="Registered account name"
+                      className="w-full bg-[#0B0D10] border border-zinc-800 rounded-lg px-3 py-2 text-white"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-zinc-400">Orange Money Number</span>
+                    <input
+                      value={draft.momoOrangeNumber ?? ''}
+                      onChange={(e) => setDraft({ ...draft, momoOrangeNumber: e.target.value })}
+                      placeholder="+237 6XX XX XX XX"
+                      className="w-full bg-[#0B0D10] border border-zinc-800 rounded-lg px-3 py-2 font-mono text-white"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-zinc-400">Orange Money Account Holder Name</span>
+                    <input
+                      value={draft.momoOrangeAccountName ?? ''}
+                      onChange={(e) => setDraft({ ...draft, momoOrangeAccountName: e.target.value })}
+                      placeholder="Registered account name"
+                      className="w-full bg-[#0B0D10] border border-zinc-800 rounded-lg px-3 py-2 text-white"
+                    />
+                  </label>
+                </div>
+                <label className="block space-y-1">
+                  <span className="text-zinc-400">Mobile Money Payment / Support Instructions</span>
+                  <textarea
+                    rows={3}
+                    value={draft.momoContactInstructions ?? ''}
+                    onChange={(e) =>
+                      setDraft({ ...draft, momoContactInstructions: e.target.value })
+                    }
+                    placeholder="Optional transfer instructions or verification steps shown alongside your live MoMo / Orange Money details."
+                    className="w-full bg-[#0B0D10] border border-zinc-800 rounded-lg px-3 py-2 text-white"
+                  />
+                </label>
+              </div>
+            </div>
+          )}
+
           {tab === 'branding' && (
             <div className="space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -787,7 +1061,20 @@ export const WebsiteAndSeoAdminPanel: React.FC<WebsiteAndSeoAdminPanelProps> = (
                 />
               </label>
 
-              <div className="pt-3 border-t border-zinc-800 space-y-3">
+              <div className="pt-3 border-t border-zinc-800 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 bg-[#0B0D10] border border-zinc-800 rounded-lg px-4 py-3 text-[11px] text-zinc-400">
+                  <span>
+                    Configure your Google AdSense Publisher ID, Ad Unit Slot IDs, Free Unlimited VPN toggle, support phone/email, and Mobile Money contacts in the main tab.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setTab('adsense_contacts')}
+                    className="font-mono text-[#F97316] hover:underline whitespace-nowrap"
+                  >
+                    Open AdSense, Support &amp; MoMo →
+                  </button>
+                </div>
+
                 <label className="inline-flex items-center gap-2 text-zinc-300">
                   <input
                     type="checkbox"

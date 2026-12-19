@@ -2,9 +2,11 @@ import express, { type Express, type NextFunction, type Request, type Response }
 import fs from 'node:fs';
 import path from 'node:path';
 import compression from 'compression';
+import { eq } from 'drizzle-orm';
 import helmet from 'helmet';
 import { createApiV1Router } from './routes/apiV1.js';
 import { getDb, isNeonConfigured } from './config/database.js';
+import { siteConfigs } from './database/schema/index.js';
 import { buildDynamicRobotsTxt, buildDynamicSitemapXml } from './routes/cmsAndUsageRoutes.js';
 import {
   DEFAULT_PRIMARY_API_DOMAIN,
@@ -193,7 +195,26 @@ export function createApiApp(repoRootDir = resolveRepoRootDir()): Express {
     }
   });
 
-  app.get('/ads.txt', (_req, res) => {
+  app.get('/ads.txt', async (_req, res) => {
+    try {
+      if (isNeonConfigured()) {
+        const db = getDb();
+        const [siteRow] = await db
+          .select({ adsenseClientId: siteConfigs.adsenseClientId })
+          .from(siteConfigs)
+          .where(eq(siteConfigs.id, 'default'))
+          .limit(1);
+        const match = /^ca-pub-(\d{10,20})$/.exec((siteRow?.adsenseClientId || '').trim());
+        if (match) {
+          res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+          res.send(`google.com, pub-${match[1]}, DIRECT, f08c47fec0942fa0\n`);
+          return;
+        }
+      }
+    } catch {
+      // Fall back to static template if database lookup fails
+    }
+
     const candidates = [
       path.join(repoRootDir, 'dist', 'ads.txt'),
       path.join(repoRootDir, 'public', 'ads.txt'),

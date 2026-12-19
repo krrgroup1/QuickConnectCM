@@ -43,6 +43,20 @@
       "when": 1797642000000,
       "tag": "0005_data_saver_mode",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797685200000,
+      "tag": "0006_free_unlimited_adsense",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797690000000,
+      "tag": "0007_contact_momo_adsense_config",
+      "breakpoints": true
     }
   ]
 }
