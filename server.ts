@@ -170,6 +170,10 @@ async function startServer(): Promise<void> {
             if ((currentSite.acceptableUsePolicyBody || '').length < 400) {
               policyPatch.acceptableUsePolicyBody = DEFAULT_POLICIES.acceptableUsePolicyBody;
             }
+            if (!(currentSite.adsenseClientId || '').trim()) {
+              policyPatch.adsenseClientId = 'ca-pub-7227721489757915';
+              policyPatch.adsenseEnabled = true;
+            }
             if (Object.keys(policyPatch).length > 0) {
               policyPatch.updatedAt = new Date();
               await db.update(siteConfigs).set(policyPatch).where(eq(siteConfigs.id, 'default'));
