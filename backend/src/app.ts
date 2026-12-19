@@ -228,9 +228,7 @@ export function createApiApp(repoRootDir = resolveRepoRootDir()): Express {
     }
     res
       .type('text/plain')
-      .send(
-        '# QC VPN AdSense authorization file.\n# Replace with your live Google AdSense line before enabling ads:\n# google.com, pub-XXXXXXXXXXXXXXXX, DIRECT, f08c47fec0942fa0\n',
-      );
+      .send('google.com, pub-7227721489757915, DIRECT, f08c47fec0942fa0\n');
   });
 
   app.get('/api', async (req, res) => {
