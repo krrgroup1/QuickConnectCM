@@ -23,10 +23,6 @@
       "destination": "/api/index.ts"
     },
     {
-      "source": "/ads.txt",
-      "destination": "/api/index.ts"
-    },
-    {
       "source": "/api",
       "destination": "/api/index.ts"
     },
@@ -37,6 +33,21 @@
     {
       "source": "/((?!api|assets/|src/|\\.well-known/|sitemap\\.xml|robots\\.txt|ads\\.txt|og-image\\.jpg|offline\\.html|manifest\\.webmanifest|sw\\.js|workbox-|pwa-|screenshot-|apple-touch-icon\\.png|favicon\\.ico|icon\\.svg).*)",
       "destination": "/index.html"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/ads.txt",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "text/plain; charset=utf-8"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=3600"
+        }
+      ]
     }
   ],
   "crons": [
