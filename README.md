@@ -73,7 +73,7 @@ npm run db:check
   npm run build
   vercel --prod
   ```
-  `vercel.json` routes `/api/*`, `/sitemap.xml`, `/robots.txt`, and `/.well-known/assetlinks.json` to `api/index.ts`, serves the compiled Vite PWA (`dist/`), and schedules the hourly automatic plan expiration cron (`GET /api/v1/cron/expire-plans`).
+  `vercel.json` routes `/api/*`, `/sitemap.xml`, `/robots.txt`, `/ads.txt`, and `/.well-known/assetlinks.json` to `api/index.ts`, serves the compiled Vite PWA (`dist/`), and schedules the daily automatic plan expiration cron (`0 0 * * *` → `GET /api/v1/cron/expire-plans`, compatible with Vercel Hobby, Pro, and Enterprise; for hourly sweeps on Hobby, ping it with `X-Cron-Secret` from an external scheduler).
 - **Netlify**:
   ```bash
   npm run build
@@ -126,9 +126,42 @@ Live VPN tunnels only activate once at least one real Linux WireGuard VPS node i
 ## Part 3: Super Admin Live Configuration Checklist
 
 1. **Claim Super Admin**: Open `https://quickconnectcm.online/`, click **Sign In**, and complete the one-time **Super Admin Claim** (`POST /api/v1/auth/bootstrap-admin`).
-2. **Register VPS Server (`Server Fleet → Register Server`)**:
-   - Name: `Douala Core 01` · Location: `CM · Douala` · Host: `cm-dla-01.quickconnectcm.online` · UDP Port: `51820` · Tier: `free` or `premium` · Subnet: `10.8.0.0/24` · Server Public Key: contents of `/etc/wireguard/publickey` · Management URL: `https://cm-dla-01.quickconnectcm.online`.
-   - Click **Probe Endpoint**, verify reachability, set status to **Online**, and use **Sync Live WG Telemetry** to pull real kernel handshakes and byte counters into Neon.
+2. **Register a Real Linux WireGuard VPS Node (`Super Admin → Server Fleet → Register Server`)**:
+   - First finish **Part 2** on your Ubuntu 24.04 LTS VPS so you have:
+     - Public DNS A record pointing to the VPS IPv4 (e.g., `cm-dla-01.quickconnectcm.online`)
+     - Kernel WireGuard server public key: `cat /etc/wireguard/publickey` (44-char base64 Curve25519 key ending in `=`)
+     - `wg-agent.mjs` running on `127.0.0.1:8443` with the **exact same `WG_AGENT_SHARED_SECRET`** configured in Vercel/Netlify/Super Admin
+     - Nginx TLS terminating `https://cm-dla-01.quickconnectcm.online/wg/` → `http://127.0.0.1:8443` (note: update `server_name` and SSL paths in `/infrastructure/nginx/quickconnect.conf` to match your node subdomain!)
+   - In the QC VPN web console, sign in as Super Admin, open **Server Fleet** in the left sidebar, click **Register Server** (or **Add First Server** if empty), and fill in the exact modal fields:
+
+     | Form Field | Example Value | Notes |
+     |---|---|---|
+     | **Server ID** | `cm-dla-01` | Unique ID (cannot be changed after saving). |
+     | **Target Location** | `Cameroon — Douala (cm-dla)` | Pick the matching country/city record. |
+     | **Display Name** | `Cameroon — Douala 01` | Shown to subscribers in the app. |
+     | **Endpoint Hostname / IP** | `cm-dla-01.quickconnectcm.online` | Public DNS A record or IPv4 of the VPS. |
+     | **WireGuard Public Key (44-char base64)** | `<output of /etc/wireguard/publickey>` | **Public key only** — never paste `privatekey`. |
+     | **VPS Agent Management URL (Optional HTTPS)** | `https://cm-dla-01.quickconnectcm.online` | Required for live peer add/remove & telemetry sync. |
+     | **Primary UDP Port** | `51820` | Must match `ListenPort` in `/etc/wireguard/wg0.conf` & UFW. |
+     | **Subnet CIDR** | `10.8.0.0/24` | Must match `Address` in `/etc/wireguard/wg0.conf` (use `10.8.1.0/24`, etc., for extra nodes). |
+     | **Tier Classification** | `Free Web Server` or `Premium Video & Web Server` | Controls which plans can connect. |
+     | **Operational Status** | `Unverified` (switch to `Online` after probing) | Clients only see `Online` servers. |
+     | **Capacity (Max Peers)** | `250` | Maximum concurrent allocated peers. |
+     | **Bandwidth Policy (Mbps)** | `250` | Target throughput policy label. |
+
+   - Click **Save Server Node**.
+   - **Verify & Activate the Node** using the row action icons in **Server Fleet**:
+     1. **Refresh icon** (*Run live TCP reachability probe*): Confirms the control plane can reach the VPS endpoint and records latency (ms).
+     2. **Radio icon** (*Sync live WireGuard kernel peer handshakes & bytes from VPS agent*): Calls `GET https://<node>/wg/status` with `X-WG-Agent-Secret` and confirms `wg show wg0 dump` responds live.
+     3. **Terminal icon** (*Generate `wg0.conf` & client template*): Exports the exact server interface config and client reference template if you need to double-check your VPS setup.
+     4. Click **Edit**, switch **Operational Status** to **Online**, and click **Save Server Node**.
+   - **Quick VPS smoke test** (run on the VPS if a probe or telemetry sync fails):
+     ```bash
+     sudo wg show wg0
+     sudo ufw status
+     curl -sS -H "X-WG-Agent-Secret: $WG_AGENT_SHARED_SECRET" http://127.0.0.1:8443/wg/status
+     ```
+     *Note:* `wg0.conf.example` uses `Address = 10.8.0.1/24`, so use `10.8.0.0/24` in the Server Fleet form for your first node (the form defaults to `10.8.1.0/24`, so adjust one to match the other).
 3. **Configure Real Manual Payment Methods (`Users & Billing → Payment Methods & FX`)**:
    - Edit **MTN Mobile Money (Cameroon)**, **Orange Money (Cameroon)**, and **International Manual Transfer**.
    - Enter your real account holder name, registered phone/account number, and payment instructions, confirm **XAF / USD / EUR** exchange rates, and toggle **Enabled** ON. *(No payment numbers are hardcoded in the codebase.)*
@@ -147,23 +180,126 @@ Live VPN tunnels only activate once at least one real Linux WireGuard VPS node i
 
 ## Part 4: Rebundle & Publish to Google Play Store and Apple App Store
 
-### A. Google Play Store — Native Android WireGuard App (`.aab` + Direct `.apk`)
-Use this option so Android users get **identical account/billing features PLUS real OS-level encrypted WireGuard VPN tunneling** (`VpnService` + `com.wireguard.android:tunnel`):
+### A. Build, Sign & Install the Native Android WireGuard APK Locally (Gradle) + Play Store `.aab`
+Use `/android` (`com.quickconnect.cm`) so Android users get **identical account/billing features PLUS real OS-level encrypted WireGuard VPN tunneling** (`VpnService` + `com.wireguard.android:tunnel`, `minSdk = 24`, `targetSdk = 35`, `compileSdk = 35`, R8 shrinking enabled).
 
-1. **Prerequisites**: Android Studio Ladybug+ (JDK 17, Gradle 8.7+, `minSdk = 24`, `targetSdk = 35`).
-2. **Build Release APK & Play Store App Bundle**:
+1. **Prerequisites**:
+   - **JDK 17** (`java -version` → `17.x`)
+   - **Android SDK Platform 35** + Build-Tools 35 (via Android Studio Ladybug+ or `sdkmanager`)
+   - **Gradle 8.7+** *(Note: this repository does not commit the `gradlew` wrapper binaries. Either open `/android` in Android Studio once to generate them, or run `gradle wrapper --gradle-version 8.7` inside `android/`.)*
+
+2. **Generate a Private Release Keystore (one-time, keep out of Git!)**:
+   ```bash
+   mkdir -p ~/keystores
+   keytool -genkeypair -v \
+     -keystore ~/keystores/qcvpn-release.jks \
+     -alias qcvpn \
+     -keyalg RSA -keysize 2048 -validity 10000
+   ```
+   Back up `~/keystores/qcvpn-release.jks` and its passwords safely — Google Play and Android require the **exact same signing key** for future app updates.
+
+3. **Configure Release Signing in `/android/app/build.gradle.kts` (Recommended Gradle Method)**:
+   Create `/android/keystore.properties` (and ensure it is in `.gitignore` — **never commit it**):
+   ```properties
+   storeFile=/ABSOLUTE/PATH/TO/qcvpn-release.jks
+   storePassword=YOUR_STORE_PASSWORD
+   keyAlias=qcvpn
+   keyPassword=YOUR_KEY_PASSWORD
+   ```
+   Then load it in `/android/app/build.gradle.kts` inside `android { ... }`:
+   ```kotlin
+   import java.util.Properties
+
+   val keystoreProps = Properties().apply {
+       val f = rootProject.file("keystore.properties")
+       if (f.exists()) f.inputStream().use { load(it) }
+   }
+
+   android {
+       // ...existing namespace/compileSdk/defaultConfig...
+       signingConfigs {
+           if (keystoreProps.containsKey("storeFile")) {
+               create("release") {
+                   storeFile = file(keystoreProps.getProperty("storeFile"))
+                   storePassword = keystoreProps.getProperty("storePassword")
+                   keyAlias = keystoreProps.getProperty("keyAlias")
+                   keyPassword = keystoreProps.getProperty("keyPassword")
+               }
+           }
+       }
+       buildTypes {
+           release {
+               isMinifyEnabled = true
+               isShrinkResources = true
+               if (keystoreProps.containsKey("storeFile")) {
+                   signingConfig = signingConfigs.getByName("release")
+               }
+               proguardFiles(
+                   getDefaultProguardFile("proguard-android-optimize.txt"),
+                   "proguard-rules.pro"
+               )
+           }
+       }
+   }
+   ```
+
+4. **Build the Signed Release APK (and Optional Play Store `.aab`)**:
    ```bash
    cd android
-   # Direct installable APK (share on /android-app):
-   ./gradlew assembleRelease -PQUICKCONNECT_API_URL=https://quickconnectcm.online
 
-   # Signed Android App Bundle (.aab) for Google Play Store:
+   # One-time if gradlew is not present yet:
+   gradle wrapper --gradle-version 8.7
+
+   # Optional: run Android unit tests
+   ./gradlew testDebugUnitTest
+
+   # Build signed direct-install APK pointing at production API:
+   ./gradlew clean assembleRelease -PQUICKCONNECT_API_URL=https://quickconnectcm.online
+
+   # (Or build signed .aab for Google Play Console:)
    ./gradlew bundleRelease -PQUICKCONNECT_API_URL=https://quickconnectcm.online
    ```
-   *(To point at the Vercel alias instead, pass `-PQUICKCONNECT_API_URL=https://quick-connect-cm-bmqv.vercel.app`.)*
-3. **Sign in Android Studio**:
-   - **Build → Generate Signed Bundle / APK → Android App Bundle**, choose/create your upload `.jks` keystore, and generate `app-release.aab`.
-4. **Publish on Google Play Console**:
+   *(To target the Vercel alias instead, pass `-PQUICKCONNECT_API_URL=https://quick-connect-cm-bmqv.vercel.app`.)*
+
+   Build outputs:
+   - Signed APK: `android/app/build/outputs/apk/release/app-release.apk`
+   - Signed AAB: `android/app/build/outputs/bundle/release/app-release.aab`
+
+5. **Manual Signing Fallback (if you skipped `signingConfigs`)**:
+   If you did not add `signingConfigs`, Gradle outputs `app-release-unsigned.apk`. Align and sign it with Android SDK Build-Tools:
+   ```bash
+   BUILD_TOOLS="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)"
+   "$BUILD_TOOLS/zipalign" -v -p 4 \
+     android/app/build/outputs/apk/release/app-release-unsigned.apk \
+     qcvpn-aligned.apk
+   "$BUILD_TOOLS/apksigner" sign \
+     --ks ~/keystores/qcvpn-release.jks \
+     --ks-key-alias qcvpn \
+     --out qcvpn-release-signed.apk \
+     qcvpn-aligned.apk
+   ```
+
+6. **Verify the Signature & Extract Your SHA-256 Fingerprint**:
+   ```bash
+   "$BUILD_TOOLS/apksigner" verify --print-certs android/app/build/outputs/apk/release/app-release.apk
+   ```
+   Copy the `Signer #1 certificate SHA-256 digest` (formatted as colon-separated uppercase hex if needed for Digital Asset Links) and paste it into **Super Admin → Config & Diagnostics → `ANDROID_SHA256_CERT_FINGERPRINT`** if you also publish a TWA.
+
+7. **Install on a Local Android Device**:
+   - **Option 1 — USB via `adb`**:
+     Enable **Developer Options → USB debugging** on your phone, connect via USB, then run:
+     ```bash
+     adb devices
+     adb install -r android/app/build/outputs/apk/release/app-release.apk
+     ```
+     *(For quick local testing without a release keystore, you can also run `./gradlew assembleDebug` and `adb install -r android/app/build/outputs/apk/debug/app-debug.apk`.)*
+   - **Option 2 — Copy APK to Phone**:
+     Transfer `app-release.apk` over USB/local share, tap it on the phone, allow **Install unknown apps** for your file manager, and install **QC VPN**.
+
+8. **Alternative GUI Method in Android Studio**:
+   - Open `/android` in Android Studio Ladybug+ → wait for Gradle Sync → **Build → Generate Signed Bundle / APK → APK** (or **Android App Bundle** for Google Play) → select `qcvpn-release.jks` → **release**.
+
+9. **Publish on Google Play Console**:
    - Create app `com.quickconnect.cm`, upload `app-release.aab`, declare `VpnService` usage in **App Content** (encrypted WireGuard VPN client), complete **Data Safety** matching `/privacy`, and submit for review.
    - Paste the Play Store listing URL and signed `.apk` URL into **Super Admin → Website & SEO → Android App & Store Distribution**.
 

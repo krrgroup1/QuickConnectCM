@@ -27,6 +27,12 @@
   force = true
 
 [[redirects]]
+  from = "/ads.txt"
+  to = "/.netlify/functions/api/ads.txt"
+  status = 200
+  force = true
+
+[[redirects]]
   from = "/api"
   to = "/.netlify/functions/api"
   status = 200

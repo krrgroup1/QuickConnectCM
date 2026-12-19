@@ -23,6 +23,10 @@
       "destination": "/api/index.ts"
     },
     {
+      "source": "/ads.txt",
+      "destination": "/api/index.ts"
+    },
+    {
       "source": "/api",
       "destination": "/api/index.ts"
     },
@@ -31,14 +35,14 @@
       "destination": "/api/index.ts"
     },
     {
-      "source": "/((?!api|assets/|src/|\\.well-known/|sitemap\\.xml|robots\\.txt|manifest\\.webmanifest|sw\\.js|workbox-|pwa-|screenshot-|apple-touch-icon\\.png|favicon\\.ico|icon\\.svg).*)",
+      "source": "/((?!api|assets/|src/|\\.well-known/|sitemap\\.xml|robots\\.txt|ads\\.txt|og-image\\.jpg|offline\\.html|manifest\\.webmanifest|sw\\.js|workbox-|pwa-|screenshot-|apple-touch-icon\\.png|favicon\\.ico|icon\\.svg).*)",
       "destination": "/index.html"
     }
   ],
   "crons": [
     {
       "path": "/api/v1/cron/expire-plans",
-      "schedule": "0 * * * *"
+      "schedule": "0 0 * * *"
     }
   ]
 }
