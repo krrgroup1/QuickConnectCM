@@ -167,6 +167,49 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({ onOpenAuth, adminE
     return () => window.removeEventListener('popstate', onPop);
   }, []);
 
+  // Support PWA protocol_handlers (web+qcvpn://...) and share_target (/contact?title=&text=&url=)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const proto = params.get('qcvpn');
+    if (proto) {
+      const cleaned = proto
+        .replace(/^web\+qcvpn:\/?\/?/i, '')
+        .replace(/^\/+/, '')
+        .split(/[?#]/)[0]
+        .toLowerCase();
+      const allowedRoutes = new Set([
+        'about',
+        'features',
+        'servers',
+        'pricing',
+        'how-it-works',
+        'android-app',
+        'blog',
+        'faq',
+        'contact',
+        'privacy',
+        'terms',
+        'refund',
+      ]);
+      if (cleaned === 'login' || cleaned === 'portal' || cleaned === 'register') {
+        onOpenAuth(cleaned === 'register' ? 'signup' : 'signin');
+      } else if (allowedRoutes.has(cleaned)) {
+        navigate(`/${cleaned}`);
+      }
+    }
+
+    const sharedTitle = params.get('title')?.trim() || '';
+    const sharedText = params.get('text')?.trim() || '';
+    const sharedUrl = params.get('url')?.trim() || '';
+    if (sharedTitle || sharedText || sharedUrl) {
+      if (window.location.pathname.replace(/\/+$/, '') === '/contact') {
+        if (sharedTitle) setContactSubject(sharedTitle.slice(0, 120));
+        const combined = [sharedText, sharedUrl].filter(Boolean).join('\n\n');
+        if (combined) setContactMessage(combined.slice(0, 2000));
+      }
+    }
+  }, [navigate, onOpenAuth]);
+
   useEffect(() => {
     let active = true;
     (async () => {

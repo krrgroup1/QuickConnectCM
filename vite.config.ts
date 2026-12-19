@@ -11,6 +11,9 @@ export default defineConfig(() => {
       react(),
       tailwindcss(),
       VitePWA({
+        strategies: 'injectManifest',
+        srcDir: 'src',
+        filename: 'sw.ts',
         registerType: 'autoUpdate',
         includeAssets: [
           'favicon.ico',
@@ -34,13 +37,80 @@ export default defineConfig(() => {
           theme_color: '#0B1320',
           background_color: '#0B1320',
           display: 'standalone',
-          display_override: ['window-controls-overlay', 'standalone'],
+          display_override: ['window-controls-overlay', 'tabbed', 'standalone'],
           orientation: 'any',
           start_url: '/',
           scope: '/',
           lang: 'en',
           dir: 'ltr',
           categories: ['utilities', 'security'],
+          launch_handler: {
+            client_mode: ['focus-existing', 'auto'],
+          },
+          edge_side_panel: {
+            preferred_width: 420,
+          },
+          tab_strip: {
+            home_tab: {
+              url: '/',
+            },
+            new_tab_button: {
+              url: '/servers',
+            },
+          },
+          shortcuts: [
+            {
+              name: 'VPN Servers',
+              short_name: 'Servers',
+              description: 'View live WireGuard server locations',
+              url: '/servers',
+              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+            {
+              name: 'Plans & 500 GB',
+              short_name: 'Plans',
+              description: 'Browse VPN and Developer API plans',
+              url: '/pricing',
+              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+            {
+              name: 'Sign In / Portal',
+              short_name: 'Portal',
+              description: 'Manage your subscription, trial, and keys',
+              url: '/login',
+              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+            {
+              name: 'Contact Support',
+              short_name: 'Support',
+              description: 'Send a message to QC VPN support',
+              url: '/contact',
+              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+          ],
+          protocol_handlers: [
+            {
+              protocol: 'web+qcvpn',
+              url: '/?qcvpn=%s',
+            },
+          ],
+          share_target: {
+            action: '/contact',
+            method: 'GET',
+            params: {
+              title: 'title',
+              text: 'text',
+              url: 'url',
+            },
+          },
+          file_handlers: [
+            {
+              action: '/login',
+              accept: {
+                'text/plain': ['.conf'],
+              },
+            },
+          ],
           icons: [
             {
               src: '/pwa-192x192.png',
@@ -77,40 +147,10 @@ export default defineConfig(() => {
               label: 'QC VPN Mobile WireGuard App',
             },
           ],
-        },
-        workbox: {
+        } as unknown as Partial<import('vite-plugin-pwa').ManifestOptions>,
+        injectManifest: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
-          navigateFallbackDenylist: [/^\/api/, /^\/\.well-known/, /^\/sitemap\.xml$/, /^\/robots\.txt$/],
-          runtimeCaching: [
-            {
-              urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'google-fonts-cache',
-                expiration: {
-                  maxEntries: 10,
-                  maxAgeSeconds: 60 * 60 * 24 * 365,
-                },
-                cacheableResponse: {
-                  statuses: [0, 200],
-                },
-              },
-            },
-            {
-              urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'gstatic-fonts-cache',
-                expiration: {
-                  maxEntries: 10,
-                  maxAgeSeconds: 60 * 60 * 24 * 365,
-                },
-                cacheableResponse: {
-                  statuses: [0, 200],
-                },
-              },
-            },
-          ],
+          globIgnores: ['**/node_modules/**/*', 'src/assets/**/*'],
         },
         devOptions: {
           enabled: true,
