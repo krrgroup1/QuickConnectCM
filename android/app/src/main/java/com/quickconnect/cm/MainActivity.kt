@@ -91,6 +91,7 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var subscriptionManager: SubscriptionManager
     @Inject lateinit var trialManager: TrialManager
     @Inject lateinit var notificationManager: NotificationManager
+    @Inject lateinit var lowDataMonitor: LowDataMonitor
 
     private val vpnConsentLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { }
@@ -127,6 +128,19 @@ class MainActivity : ComponentActivity() {
                     }
                     var saverKeepaliveSeconds by remember { mutableStateOf(60) }
                     var saverMtu by remember { mutableStateOf(1280) }
+                    var ultraLowKeepalive by remember {
+                        mutableStateOf(prefs.getBoolean("ultra_low_keepalive", false))
+                    }
+                    var selectedBundleMb by remember {
+                        mutableStateOf(prefs.getLong("bundle_guard_mb", 500L))
+                    }
+                    val dataBudget by lowDataMonitor.budget.collectAsState()
+                    LaunchedEffect(selectedBundleMb) {
+                        lowDataMonitor.setBudgetMegabytes(selectedBundleMb)
+                    }
+                    LaunchedEffect(telemetry.bytesRx, telemetry.bytesTx) {
+                        lowDataMonitor.updateTunnelBytes(telemetry.bytesRx, telemetry.bytesTx)
+                    }
                     val excludedPackages = remember {
                         mutableStateListOf<String>().apply {
                             addAll(prefs.getStringSet("split_excluded_pkgs", emptySet()) ?: emptySet())
@@ -250,8 +264,10 @@ class MainActivity : ComponentActivity() {
                                 adblockDnsPrimary = adblockDnsPrimary,
                                 dataSaverEnabled = dataSaverEnabled,
                                 blockAdsTrackers = blockAdsTrackers,
-                                saverKeepaliveSeconds = saverKeepaliveSeconds,
-                                saverMtu = saverMtu,
+                                saverKeepaliveSeconds = if (ultraLowKeepalive && dataSaverEnabled) 0 else saverKeepaliveSeconds,
+                                saverMtu = if (ultraLowKeepalive && dataSaverEnabled) 1280 else saverMtu,
+                                dataBudget = dataBudget,
+                                selectedBundleMb = selectedBundleMb,
                                 installedApps = installedApps,
                                 excludedPackages = excludedPackages.toSet(),
                                 deviceFingerprint = deviceFingerprint,
@@ -261,11 +277,36 @@ class MainActivity : ComponentActivity() {
                                 signedInEmail = signedInEmail,
                                 statusBanner = statusBanner,
                                 onSelectCarrier = { c -> selectedCarrier = c },
+                                onSelectBundleMb = { mb ->
+                                    selectedBundleMb = mb
+                                    prefs.edit().putLong("bundle_guard_mb", mb).apply()
+                                    lowDataMonitor.setBudgetMegabytes(mb)
+                                },
+                                onApply500MbPreset = {
+                                    dataSaverEnabled = true
+                                    blockAdsTrackers = true
+                                    ultraLowKeepalive = true
+                                    selectedBundleMb = 500L
+                                    prefs.edit()
+                                        .putBoolean("data_saver_enabled", true)
+                                        .putBoolean("block_ads_trackers", true)
+                                        .putBoolean("ultra_low_keepalive", true)
+                                        .putLong("bundle_guard_mb", 500L)
+                                        .apply()
+                                    lowDataMonitor.setBudgetMegabytes(500L)
+                                    statusBanner = "500 MB Saver Preset active: Ad-block DNS ON, Keepalive Off, MTU 1280. Reconnect to apply."
+                                },
                                 onToggleDataSaver = { enabled ->
                                     dataSaverEnabled = enabled
+                                    if (!enabled) {
+                                        ultraLowKeepalive = false
+                                        prefs.edit().putBoolean("ultra_low_keepalive", false).apply()
+                                    }
                                     prefs.edit().putBoolean("data_saver_enabled", enabled).apply()
+                                    val effectiveKa = if (ultraLowKeepalive && enabled) 0 else saverKeepaliveSeconds
+                                    val effectiveMtu = if (ultraLowKeepalive && enabled) 1280 else saverMtu
                                     statusBanner = if (enabled) {
-                                        "Data Saver ON (Ad-block DNS + MTU $saverMtu + Keepalive ${if (saverKeepaliveSeconds == 0) "Off" else "${saverKeepaliveSeconds}s"}). Reconnect to apply."
+                                        "Data Saver ON (Ad-block DNS + MTU $effectiveMtu + Keepalive ${if (effectiveKa == 0) "Off" else "${effectiveKa}s"}). Reconnect to apply."
                                     } else {
                                         "Data Saver OFF. Reconnect to apply standard profile."
                                     }
@@ -313,7 +354,9 @@ class MainActivity : ComponentActivity() {
                                                             fallbackServers = servers.toList(),
                                                             dataSaverEnabled = dataSaverEnabled,
                                                             blockAdsTrackers = blockAdsTrackers,
-                                                            excludedPackages = excludedPackages.toSet()
+                                                            excludedPackages = excludedPackages.toSet(),
+                                                            keepaliveOverrideSeconds = if (dataSaverEnabled && ultraLowKeepalive) 0 else null,
+                                                            mtuOverride = if (dataSaverEnabled && ultraLowKeepalive) 1280 else null
                                                         )
                                                     }.onFailure { err ->
                                                         statusBanner = err.message ?: "Unable to connect VPN"

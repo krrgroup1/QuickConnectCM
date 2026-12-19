@@ -60,12 +60,44 @@ async function startServer(): Promise<void> {
             SET
               "site_name" = CASE WHEN "site_name" = 'QuickConnect CM' THEN 'QC VPN' ELSE "site_name" END,
               "logo_url" = CASE WHEN "logo_url" = '/pwa-192x192.png' THEN '/icon.svg' ELSE "logo_url" END,
-              "seo_default_title" = replace("seo_default_title", 'QuickConnect CM', 'QC VPN'),
-              "seo_default_description" = replace("seo_default_description", 'QuickConnect CM', 'QC VPN'),
+              "seo_og_image_url" = CASE
+                WHEN "seo_og_image_url" LIKE '%hero_vpn_shield_1797512083562.jpg%' THEN 'https://quickconnectcm.online/og-image.jpg'
+                ELSE "seo_og_image_url"
+              END,
+              "robots_txt_content" = CASE
+                WHEN "robots_txt_content" NOT LIKE '%Mediapartners-Google%'
+                THEN rtrim("robots_txt_content") || E'\n\nUser-agent: Mediapartners-Google\nAllow: /\n'
+                ELSE "robots_txt_content"
+              END,
+              "seo_default_title" = CASE
+                WHEN "seo_default_title" IN (
+                  'QuickConnect CM — Secure WireGuard VPN & 500 GB Service Allowance',
+                  'QC VPN — Secure WireGuard VPN & 500 GB Service Allowance'
+                ) THEN 'QC VPN — Private WireGuard VPN for Cameroon & Mobile'
+                ELSE replace("seo_default_title", 'QuickConnect CM', 'QC VPN')
+              END,
+              "seo_default_description" = CASE
+                WHEN "seo_default_description" IN (
+                  'Protect your privacy on MTN Cameroon, Orange Cameroon, and public Wi-Fi with QuickConnect CM WireGuard VPN and transparent 500 GB data packages.',
+                  'Protect your privacy on MTN Cameroon, Orange Cameroon, and public Wi-Fi with QC VPN WireGuard VPN and transparent 500 GB data packages.'
+                ) THEN 'Stay private on MTN Cameroon, Orange Cameroon, and Wi-Fi with QC VPN. Encrypted WireGuard, ad-blocking Data Saver, and honest 500 GB plans.'
+                ELSE replace("seo_default_description", 'QuickConnect CM', 'QC VPN')
+              END,
               "structured_data_org_name" = CASE WHEN "structured_data_org_name" = 'QuickConnect CM' THEN 'QC VPN' ELSE "structured_data_org_name" END,
-              "hero_headline" = replace("hero_headline", 'QuickConnect CM', 'QC VPN'),
-              "hero_subheadline" = replace("hero_subheadline", 'QuickConnect CM', 'QC VPN'),
-              "about_title" = replace("about_title", 'QuickConnect CM', 'QC VPN'),
+              "hero_headline" = CASE
+                WHEN "hero_headline" = 'Your Privacy. Your Connection. Your Freedom.' THEN 'Private, steady internet wherever you connect.'
+                ELSE replace("hero_headline", 'QuickConnect CM', 'QC VPN')
+              END,
+              "hero_subheadline" = CASE
+                WHEN "hero_subheadline" LIKE 'Experience secure, encrypted internet connections with %'
+                THEN 'QC VPN encrypts your connection on MTN Cameroon, Orange Cameroon, and public Wi-Fi with fast WireGuard keys and built-in ad-blocking Data Saver.'
+                ELSE replace("hero_subheadline", 'QuickConnect CM', 'QC VPN')
+              END,
+              "about_title" = CASE
+                WHEN "about_title" = 'Engineered for Cameroon Mobile Networks & Transparent Privacy'
+                THEN 'Built for real mobile networks in Cameroon'
+                ELSE replace("about_title", 'QuickConnect CM', 'QC VPN')
+              END,
               "about_body" = replace("about_body", 'QuickConnect CM', 'QC VPN'),
               "package_500_carrier_disclaimer" = replace("package_500_carrier_disclaimer", 'QuickConnect CM', 'QC VPN'),
               "android_privacy_disclosures" = replace("android_privacy_disclosures", 'QuickConnect CM', 'QC VPN'),
@@ -76,8 +108,15 @@ async function startServer(): Promise<void> {
               AND (
                 "site_name" = 'QuickConnect CM'
                 OR "logo_url" = '/pwa-192x192.png'
-                OR "seo_default_title" LIKE '%QuickConnect CM%'
-                OR "hero_subheadline" LIKE '%QuickConnect CM%'
+                OR "seo_og_image_url" LIKE '%hero_vpn_shield_1797512083562.jpg%'
+                OR "robots_txt_content" NOT LIKE '%Mediapartners-Google%'
+                OR "seo_default_title" IN (
+                  'QuickConnect CM — Secure WireGuard VPN & 500 GB Service Allowance',
+                  'QC VPN — Secure WireGuard VPN & 500 GB Service Allowance'
+                )
+                OR "hero_headline" = 'Your Privacy. Your Connection. Your Freedom.'
+                OR "hero_subheadline" LIKE 'Experience secure, encrypted internet connections with %'
+                OR "about_title" = 'Engineered for Cameroon Mobile Networks & Transparent Privacy'
                 OR "structured_data_org_name" = 'QuickConnect CM'
               )
           `);

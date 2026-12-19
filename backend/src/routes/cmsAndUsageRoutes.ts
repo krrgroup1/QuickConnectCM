@@ -108,12 +108,20 @@ export async function buildDynamicSitemapXml(db: AppDatabase): Promise<string> {
 export async function buildDynamicRobotsTxt(db: AppDatabase): Promise<string> {
   const [siteRow] = await db.select().from(siteConfigs).where(eq(siteConfigs.id, 'default')).limit(1);
   if (siteRow?.robotsTxtContent?.trim()) {
-    return siteRow.robotsTxtContent;
+    const content = siteRow.robotsTxtContent.trim();
+    if (/Mediapartners-Google/i.test(content)) {
+      return `${content}\n`;
+    }
+    return `${content}\n\nUser-agent: Mediapartners-Google\nAllow: /\n`;
   }
   return [
     'User-agent: *',
     'Allow: /',
     'Disallow: /api/v1/admin/',
+    '',
+    'User-agent: Mediapartners-Google',
+    'Allow: /',
+    '',
     'Sitemap: https://quickconnectcm.online/sitemap.xml',
     '',
   ].join('\n');

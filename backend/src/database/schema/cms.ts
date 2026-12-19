@@ -43,8 +43,8 @@ export interface PageSeoConfig {
 export const siteConfigs = pgTable('site_configs', {
   id: text('id').primaryKey().default('default'),
   siteName: text('site_name').notNull().default('QC VPN'),
-  tagline: text('tagline').notNull().default('Encrypted WireGuard VPN for Cameroon & Beyond'),
-  logoUrl: text('logo_url').notNull().default('/pwa-192x192.png'),
+  tagline: text('tagline').notNull().default('Private WireGuard VPN for Cameroon & Mobile'),
+  logoUrl: text('logo_url').notNull().default('/icon.svg'),
   announcementEnabled: boolean('announcement_enabled').notNull().default(false),
   announcementText: text('announcement_text').notNull().default(''),
   announcementLink: text('announcement_link').notNull().default(''),
@@ -52,11 +52,11 @@ export const siteConfigs = pgTable('site_configs', {
   // Hero section
   heroHeadline: text('hero_headline')
     .notNull()
-    .default('Your Privacy. Your Connection. Your Freedom.'),
+    .default('Private, steady internet wherever you connect.'),
   heroSubheadline: text('hero_subheadline')
     .notNull()
     .default(
-      'Experience secure, encrypted internet connections with QC VPN. Protect your traffic on mobile networks and public Wi-Fi with reliable WireGuard technology.',
+      'QC VPN encrypts your connection on MTN Cameroon, Orange Cameroon, and public Wi-Fi with fast WireGuard keys and built-in ad-blocking Data Saver.',
     ),
   heroPrimaryCta: text('hero_primary_cta').notNull().default('Get Started'),
   heroSecondaryCta: text('hero_secondary_cta').notNull().default('Download Android App'),
@@ -69,34 +69,34 @@ export const siteConfigs = pgTable('site_configs', {
   // 500 GB Service Package section
   package500Title: text('package_500_title')
     .notNull()
-    .default('500 GB Service Allowance Package'),
+    .default('500 GB Monthly VPN Plan'),
   package500Subtitle: text('package500_subtitle')
     .notNull()
-    .default('Transparent VPN tunnel quota enforced directly by QC VPN infrastructure'),
+    .default('Real server-side traffic limits with live dashboard counters'),
   package500Description: text('package_500_description')
     .notNull()
     .default(
-      'Our 500 GB service package allocates up to 500 GB of encrypted WireGuard traffic across authorized QC VPN servers during your subscription period. Real upload and download consumption is metered directly on our WireGuard nodes and synchronized to your account dashboard.',
+      'The 500 GB plan covers up to 500 GB of encrypted WireGuard traffic across QC VPN servers each billing cycle. Every megabyte sent or received is counted directly on the server and shown in your account—no guesswork.',
     ),
   package500FairUseSummary: text('package_500_fair_use_summary')
     .notNull()
     .default(
-      'Subject to configurable fair-use policies to preserve low latency for all Cameroon and global subscribers. Automated alerts notify you at 75%, 90%, and 100% of your subscription allowance.',
+      'Fair-use limits keep speeds steady for everyone. You get clear alerts at 75%, 90%, and 100% of your plan before anything pauses.',
     ),
   package500CarrierDisclaimer: text('package_500_carrier_disclaimer')
     .notNull()
     .default(
-      'Important transparency notice: A 500 GB QC VPN allowance governs traffic carried through our VPN servers. It does not convert a 50 MB MTN Cameroon or Orange Cameroon mobile data bundle into 500 GB of free operator connectivity—standard mobile operator or Wi-Fi data charges remain applicable unless a separate sponsored-data agreement exists.',
+      'Straight talk on mobile data: QC VPN protects your traffic and blocks avoidable ads and trackers with Data Saver, so your bundle stretches further. It does not turn a 500 MB MTN or Orange bundle into unlimited free internet—regular carrier data charges still apply.',
     ),
 
   // Core sections JSON
   aboutTitle: text('about_title')
     .notNull()
-    .default('Engineered for Cameroon Mobile Networks & Transparent Privacy'),
+    .default('Built for real mobile networks in Cameroon'),
   aboutBody: text('about_body')
     .notNull()
     .default(
-      'QC VPN is operated with a clear engineering separation between account governance and encrypted WireGuard packet routing. Every cryptographic private key is generated on-device inside Android Hardware Keystore and never touches our cloud database. Connection optimizations such as configurable MTU and keepalive intervals keep sessions resilient across MTN Cameroon, Orange Cameroon, and public Wi-Fi hotspots.',
+      'We built QC VPN so everyday people on MTN Cameroon, Orange Cameroon, and cafe Wi-Fi can browse safely without slow legacy tunnels. Your private WireGuard key stays inside your phone’s Android Keystore and never leaves your device. Smart MTU and keepalive settings keep your session alive when you move between 3G, 4G, and Wi-Fi.',
     ),
   featuresJson: jsonb('features_json').$type<SiteFeatureItem[]>().notNull().default([]),
   howItWorksJson: jsonb('how_it_works_json').$type<SiteHowItWorksStep[]>().notNull().default([]),
@@ -115,7 +115,7 @@ export const siteConfigs = pgTable('site_configs', {
   footerSummary: text('footer_summary')
     .notNull()
     .default(
-      'QC VPN provides WireGuard VPN security, transparent data allowances, and honest local billing across Cameroon and global endpoints.',
+      'Fast WireGuard privacy, ad-blocking Data Saver, and honest local billing for Cameroon and international users.',
     ),
 
   // Android Application details
@@ -125,13 +125,13 @@ export const siteConfigs = pgTable('site_configs', {
   androidUpdateNotes: text('android_update_notes')
     .notNull()
     .default(
-      'Includes verified tunnel padlock indicator, real-time 500 GB usage sync, and MTN/Orange Cameroon handover resilience.',
+      'Now includes the 500 MB Bundle Guard, one-tap Saver Preset (Ad-block DNS + Keepalive Off + MTU 1280), and smoother MTN/Orange handovers.',
     ),
   androidMinSdk: integer('android_min_sdk').notNull().default(26),
   androidPrivacyDisclosures: text('android_privacy_disclosures')
     .notNull()
     .default(
-      'QC VPN uses Android VpnService exclusively to establish an encrypted WireGuard tunnel to authorized servers. We do not log destination websites or DNS queries.',
+      'QC VPN uses Android VpnService solely to run an encrypted WireGuard tunnel to servers you pick. We never log the sites you visit or your DNS lookups.',
     ),
   androidDataSafetyJson: jsonb('android_data_safety_json').$type<string[]>().notNull().default([]),
 
@@ -146,33 +146,35 @@ export const siteConfigs = pgTable('site_configs', {
   cookieBannerText: text('cookie_banner_text')
     .notNull()
     .default(
-      'We use essential session cookies and optional privacy-respecting analytics/advertising disclosures. Review our Cookie Policy anytime.',
+      'We use essential cookies to keep you signed in and may show privacy-safe notices for public guides. See our Cookie Policy for details.',
     ),
   adsenseDisclosureText: text('adsense_disclosure_text')
     .notNull()
     .default(
-      'Editorial content on QC VPN may display Google AdSense advertisements in compliance with Google Publisher Policies. Paid VPN traffic and tunnel sessions are never injected with ads.',
+      'Free public guides on QC VPN may carry Google AdSense ads. We never inject ads inside your private VPN connection.',
     ),
   dataRetentionDays: integer('data_retention_days').notNull().default(90),
 
   // Global SEO & Metadata
   seoDefaultTitle: text('seo_default_title')
     .notNull()
-    .default('QC VPN — Secure WireGuard VPN & 500 GB Service Allowance'),
+    .default('QC VPN — Private WireGuard VPN for Cameroon & Mobile'),
   seoDefaultDescription: text('seo_default_description')
     .notNull()
     .default(
-      'Protect your privacy on MTN Cameroon, Orange Cameroon, and public Wi-Fi with QC VPN WireGuard VPN and transparent 500 GB data packages.',
+      'Stay private on MTN Cameroon, Orange Cameroon, and Wi-Fi with QC VPN. Encrypted WireGuard, ad-blocking Data Saver, and honest 500 GB plans.',
     ),
   seoCanonicalBaseUrl: text('seo_canonical_base_url')
     .notNull()
     .default('https://quickconnectcm.online'),
   seoOgImageUrl: text('seo_og_image_url')
     .notNull()
-    .default('https://quickconnectcm.online/src/assets/images/hero_vpn_shield_1797512083562.jpg'),
+    .default('https://quickconnectcm.online/og-image.jpg'),
   robotsTxtContent: text('robots_txt_content')
     .notNull()
-    .default('User-agent: *\nAllow: /\nDisallow: /api/v1/admin/\nSitemap: https://quickconnectcm.online/sitemap.xml\n'),
+    .default(
+      'User-agent: *\nAllow: /\nDisallow: /api/v1/admin/\n\nUser-agent: Mediapartners-Google\nAllow: /\n\nSitemap: https://quickconnectcm.online/sitemap.xml\n',
+    ),
   sitemapEnabled: boolean('sitemap_enabled').notNull().default(true),
   structuredDataOrgName: text('structured_data_org_name').notNull().default('QC VPN'),
   pageSeoJson: jsonb('page_seo_json').$type<Record<string, PageSeoConfig>>().notNull().default({}),

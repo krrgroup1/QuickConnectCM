@@ -19,7 +19,12 @@ WG_IFACE="${WG_IFACE:-wg0}"
 WG_DNS_IP="${WG_DNS_IP:-10.8.0.1}"
 UPSTREAM_DNS_1="${UPSTREAM_DNS_1:-1.1.1.1}"
 UPSTREAM_DNS_2="${UPSTREAM_DNS_2:-9.9.9.9}"
-BLOCKLIST_URL="${BLOCKLIST_URL:-https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts}"
+BLOCKLIST_MODE="${BLOCKLIST_MODE:-standard}"
+if [[ "${BLOCKLIST_MODE}" == "strict" ]]; then
+  BLOCKLIST_URL="${BLOCKLIST_URL:-https://raw.githubusercontent.com/StevenBlack/hosts/master/alternates/fakenews-gambling/hosts}"
+else
+  BLOCKLIST_URL="${BLOCKLIST_URL:-https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts}"
+fi
 BLOCKLIST_FILE="/etc/dnsmasq.d/qc-vpn-blocklist.hosts"
 CONF_FILE="/etc/dnsmasq.d/qc-vpn.conf"
 TMP_FILE="$(mktemp)"
@@ -38,7 +43,7 @@ echo "[1/4] Installing dnsmasq and curl (if missing)..."
 apt-get update -qq
 DEBIAN_FRONTEND=noninteractive apt-get install -y -qq dnsmasq curl ca-certificates >/dev/null
 
-echo "[2/4] Downloading verified ad/tracker hosts blocklist..."
+echo "[2/4] Downloading verified ad/tracker hosts blocklist (${BLOCKLIST_MODE} mode)..."
 curl -fsSL --max-time 60 "${BLOCKLIST_URL}" -o "${TMP_FILE}"
 
 LINE_COUNT="$(wc -l < "${TMP_FILE}")"
@@ -66,7 +71,10 @@ no-dhcp-interface=${WG_IFACE}
 no-resolv
 server=${UPSTREAM_DNS_1}
 server=${UPSTREAM_DNS_2}
-cache-size=4096
+cache-size=10000
+min-cache-ttl=600
+max-cache-ttl=86400
+neg-ttl=300
 bogus-priv
 domain-needed
 addn-hosts=${BLOCKLIST_FILE}

@@ -38,6 +38,7 @@ import com.quickconnect.cm.core.network.CarrierSettingDto
 import com.quickconnect.cm.core.network.ServerItemDto
 import com.quickconnect.cm.core.network.TrialStatusDto
 import com.quickconnect.cm.core.network.UsageSummaryDto
+import com.quickconnect.cm.services.DataBudgetState
 import com.quickconnect.cm.ui.theme.*
 import com.quickconnect.cm.vpn.NetworkProfile
 import com.quickconnect.cm.vpn.TunnelTelemetry
@@ -60,6 +61,8 @@ fun HomeScreen(
     blockAdsTrackers: Boolean,
     saverKeepaliveSeconds: Int,
     saverMtu: Int,
+    dataBudget: DataBudgetState,
+    selectedBundleMb: Long,
     installedApps: List<Pair<String, String>>,
     excludedPackages: Set<String>,
     deviceFingerprint: String?,
@@ -69,6 +72,8 @@ fun HomeScreen(
     signedInEmail: String?,
     statusBanner: String?,
     onSelectCarrier: (CarrierSettingDto) -> Unit,
+    onSelectBundleMb: (Long) -> Unit,
+    onApply500MbPreset: () -> Unit,
     onToggleDataSaver: (Boolean) -> Unit,
     onToggleBlockAds: (Boolean) -> Unit,
     onToggleExcludedPackage: (String) -> Unit,
@@ -591,6 +596,119 @@ fun HomeScreen(
                         fontSize = 10.sp,
                         lineHeight = 13.sp
                     )
+                }
+            }
+
+            // Honest Mobile Bundle Guard (real measured bytes vs active carrier bundle)
+            Surface(
+                color = QcBackgroundWhite,
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(
+                    1.dp,
+                    when {
+                        dataBudget.alertLevel >= 90 -> QcRed
+                        dataBudget.alertLevel >= 75 -> QcAmber
+                        else -> QcBorderDark
+                    }
+                ),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Mobile Bundle Guard ($selectedBundleMb MB)",
+                                color = QcTextPrimary,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp
+                            )
+                            val usedMb = dataBudget.totalTrackedBytes.toDouble() / (1024.0 * 1024.0)
+                            Text(
+                                text = String.format(Locale.US, "%.2f MB / %d MB measured (%.0f%%)", usedMb, selectedBundleMb, dataBudget.percentUsed),
+                                color = when {
+                                    dataBudget.alertLevel >= 90 -> QcRed
+                                    dataBudget.alertLevel >= 75 -> QcAmber
+                                    else -> QcTextMuted
+                                },
+                                fontSize = 10.sp,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        }
+                        Surface(
+                            color = Color(0xFF0B1320),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.clickable(onClick = onApply500MbPreset)
+                        ) {
+                            Text(
+                                text = "500 MB Preset",
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 10.sp,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+
+                    LinearProgressIndicator(
+                        progress = { (dataBudget.percentUsed / 100f).coerceIn(0f, 1f) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(3.dp)),
+                        color = when {
+                            dataBudget.alertLevel >= 90 -> QcRed
+                            dataBudget.alertLevel >= 75 -> QcAmber
+                            else -> QcGreen
+                        },
+                        trackColor = Color(0xFFE2E8F0)
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(100L to "100 MB", 500L to "500 MB", 1024L to "1 GB", 2048L to "2 GB").forEach { (mb, label) ->
+                            val selected = selectedBundleMb == mb
+                            Surface(
+                                color = if (selected) QcGreen else Color(0xFFF1F5F9),
+                                shape = RoundedCornerShape(6.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable { onSelectBundleMb(mb) }
+                            ) {
+                                Text(
+                                    text = label,
+                                    color = if (selected) Color.White else QcTextPrimary,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(vertical = 5.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    if (dataBudget.alertLevel >= 75) {
+                        val alertCopy = when {
+                            dataBudget.alertLevel >= 100 -> "Bundle limit reached (100%). Switch to Wi-Fi or top up to avoid extra charges."
+                            dataBudget.alertLevel >= 90 -> "Bundle warning (90% used). Heavy media apps should be paused or excluded."
+                            else -> "Heads up: 75% of your tracked $selectedBundleMb MB bundle is used."
+                        }
+                        Text(
+                            text = alertCopy,
+                            color = if (dataBudget.alertLevel >= 90) QcRed else QcAmber,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            lineHeight = 13.sp
+                        )
+                    }
                 }
             }
 

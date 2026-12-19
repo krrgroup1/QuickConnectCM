@@ -135,6 +135,15 @@ export const QcVpnDeviceApp: React.FC<QcVpnDeviceAppProps> = ({
   const [selectedServerId, setSelectedServerId] = useState<string>('auto');
   const [dataSaverEnabled, setDataSaverEnabled] = useState(true);
   const [blockAdsTrackers, setBlockAdsTrackers] = useState(true);
+  const [ultraLowKeepalive, setUltraLowKeepalive] = useState(false);
+  const [mobileBundleMb, setMobileBundleMb] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem('qcvpn_bundle_guard_mb'));
+      return Number.isFinite(saved) && saved >= 50 ? saved : 500;
+    } catch {
+      return 500;
+    }
+  });
   const [dataSaverInitialized, setDataSaverInitialized] = useState(false);
 
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -327,11 +336,39 @@ export const QcVpnDeviceApp: React.FC<QcVpnDeviceAppProps> = ({
 
   const adblockDnsPrimary = appConfig?.dnsSettings?.adblockDnsPrimary || '94.140.14.14';
   const saverMtu = appConfig?.vpnSettings?.saverMtu ?? 1280;
-  const saverKeepalive = appConfig?.vpnSettings?.saverKeepaliveSeconds ?? 60;
+  const saverKeepalive = ultraLowKeepalive ? 0 : (appConfig?.vpnSettings?.saverKeepaliveSeconds ?? 60);
   const activeDnsLabel =
     blockAdsTrackers && dataSaverEnabled
       ? `DNS Ad-Block (${adblockDnsPrimary})`
       : `DNS (${appConfig?.dnsSettings?.primaryDns || '1.1.1.1'} · Standard)`;
+
+  const totalUsedBytes = Math.max(0, usedBytesDownload + usedBytesUpload);
+  const bundleLimitBytes = Math.max(10, mobileBundleMb) * 1024 * 1024;
+  const bundlePct = Math.min(100, Math.round((totalUsedBytes / bundleLimitBytes) * 100));
+
+  const applyUltraLow500Preset = () => {
+    setDataSaverEnabled(true);
+    setBlockAdsTrackers(true);
+    setUltraLowKeepalive(true);
+    setMobileBundleMb(500);
+    try {
+      localStorage.setItem('qcvpn_bundle_guard_mb', '500');
+    } catch {
+      // Storage unavailable
+    }
+    setStatusFeedback(
+      '500 MB Bundle Saver active: Ad/Tracker DNS ON, MTU 1280, Idle Keepalive Off. Real measured usage is tracked below.',
+    );
+  };
+
+  const handleSelectBundleMb = (mb: number) => {
+    setMobileBundleMb(mb);
+    try {
+      localStorage.setItem('qcvpn_bundle_guard_mb', String(mb));
+    } catch {
+      // Storage unavailable
+    }
+  };
 
   const buildVersion = site?.androidAppVersion || '1.0.0';
   const activeMtu = dataSaverEnabled
@@ -605,9 +642,61 @@ export const QcVpnDeviceApp: React.FC<QcVpnDeviceAppProps> = ({
             </span>
           </div>
           <span className="block text-[10px] text-slate-500 leading-tight mt-1">
-            Cuts avoidable ad/tracker &amp; idle keepalive traffic. Cannot bypass mobile carrier data billing.
+            Stops avoidable ad/tracker &amp; idle keepalive packets. Your carrier still bills real transferred bytes.
           </span>
         </button>
+
+        {/* Real Mobile Bundle Guard (default 500 MB) */}
+        <div className="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 bg-slate-50 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-bold text-slate-900">
+              Mobile Bundle Guard ({mobileBundleMb} MB)
+            </span>
+            <button
+              type="button"
+              onClick={applyUltraLow500Preset}
+              className="px-2 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-bold hover:bg-emerald-700"
+            >
+              500 MB Saver Preset
+            </button>
+          </div>
+          <div className="flex items-center gap-1.5">
+            {[100, 500, 1024, 2048].map((mb) => (
+              <button
+                key={mb}
+                type="button"
+                onClick={() => handleSelectBundleMb(mb)}
+                className={`px-2 py-0.5 rounded text-[10px] font-mono border ${
+                  mobileBundleMb === mb
+                    ? 'bg-slate-900 text-white border-slate-900'
+                    : 'bg-white text-slate-700 border-slate-300'
+                }`}
+              >
+                {mb >= 1024 ? `${mb / 1024} GB` : `${mb} MB`}
+              </button>
+            ))}
+          </div>
+          <div className="h-1.5 w-full rounded-full bg-slate-200 overflow-hidden">
+            <div
+              className={`h-full transition-all ${
+                bundlePct >= 90 ? 'bg-rose-600' : bundlePct >= 75 ? 'bg-amber-500' : 'bg-emerald-600'
+              }`}
+              style={{ width: `${bundlePct}%` }}
+            />
+          </div>
+          <div className="flex items-center justify-between text-[10px] font-mono text-slate-600">
+            <span>
+              Measured: {formatRealBytes(totalUsedBytes)} / {mobileBundleMb} MB
+            </span>
+            <span className={bundlePct >= 90 ? 'text-rose-600 font-bold' : ''}>
+              {bundlePct >= 100
+                ? 'Bundle reached'
+                : bundlePct >= 75
+                  ? `${bundlePct}% alert`
+                  : `${bundlePct}% used`}
+            </span>
+          </div>
+        </div>
 
         {/* Large Centered Circular Power Button */}
         <div className="pt-2 pb-1 flex flex-col items-center gap-2.5">

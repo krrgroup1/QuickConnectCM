@@ -419,14 +419,14 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({ onOpenAuth, adminE
                   <div className="max-w-7xl mx-auto px-4 sm:px-6 py-16 lg:py-24 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
                     <div className="lg:col-span-7 space-y-6">
                       <div className="text-xs font-mono uppercase tracking-wider text-[#F97316]">
-                        {site?.tagline || 'Encrypted WireGuard VPN for Cameroon & Beyond'}
+                        {site?.tagline || 'Private WireGuard VPN for Cameroon & Mobile'}
                       </div>
                       <h1 className="text-3xl sm:text-5xl font-bold tracking-tight text-white leading-[1.12] font-['Plus_Jakarta_Sans']">
-                        {site?.heroHeadline || 'Your Privacy. Your Connection. Your Freedom.'}
+                        {site?.heroHeadline || 'Private, steady internet wherever you connect.'}
                       </h1>
                       <p className="text-base sm:text-lg text-zinc-300 leading-relaxed max-w-2xl">
                         {site?.heroSubheadline ||
-                          'Experience secure, encrypted internet connections with QC VPN. Protect your traffic on mobile networks and public Wi-Fi with reliable WireGuard technology.'}
+                          'QC VPN encrypts your connection on MTN Cameroon, Orange Cameroon, and public Wi-Fi with fast WireGuard keys and built-in ad-blocking Data Saver.'}
                       </p>
 
                       <div className="flex flex-wrap items-center gap-3 pt-2">
@@ -517,14 +517,14 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({ onOpenAuth, adminE
 
                     <div className="lg:col-span-7 space-y-4">
                       <div className="text-xs font-mono uppercase tracking-wider text-[#F97316]">
-                        Measurable Service Entitlement
+                        Real Plan Limits
                       </div>
                       <h2 className="text-2xl sm:text-3xl font-bold text-white font-['Plus_Jakarta_Sans']">
-                        {site?.package500Title || '500 GB Service Allowance Package'}
+                        {site?.package500Title || '500 GB Monthly VPN Plan'}
                       </h2>
                       <p className="text-sm font-medium text-zinc-200">
                         {site?.package500Subtitle ||
-                          'Transparent VPN tunnel quota enforced directly by QC VPN infrastructure'}
+                          'Real server-side traffic limits with live dashboard counters'}
                       </p>
                       <p className="text-sm text-zinc-300 leading-relaxed">
                         {site?.package500Description}
@@ -533,7 +533,7 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({ onOpenAuth, adminE
                         {site?.package500FairUseSummary}
                       </p>
                       <div className="bg-[#12161C] border border-amber-800/50 rounded-lg p-4 text-xs text-amber-200/95 leading-relaxed">
-                        <strong className="text-amber-300">Carrier Connectivity Transparency:</strong>{' '}
+                        <strong className="text-amber-300">Honest data note:</strong>{' '}
                         {site?.package500CarrierDisclaimer}
                       </div>
                     </div>
@@ -544,9 +544,9 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({ onOpenAuth, adminE
                 <section className="max-w-7xl mx-auto px-4 sm:px-6 py-16 space-y-8 border-b border-zinc-800/70">
                   <div className="flex flex-wrap items-end justify-between gap-4">
                     <div>
-                      <div className="text-xs font-mono uppercase text-[#F97316]">Core Architecture</div>
+                      <div className="text-xs font-mono uppercase text-[#F97316]">Why People Use QC VPN</div>
                       <h2 className="text-2xl sm:text-3xl font-bold text-white mt-1 font-['Plus_Jakarta_Sans']">
-                        Security, Resilience &amp; Full Administrative Control
+                        Built for privacy, lighter data use, and everyday reliability
                       </h2>
                     </div>
                     <button
@@ -581,10 +581,10 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({ onOpenAuth, adminE
                   <div className="flex flex-wrap items-end justify-between gap-4">
                     <div>
                       <div className="text-xs font-mono uppercase text-[#F97316]">
-                        Neon-Governed Subscriptions
+                        Simple Local Billing
                       </div>
                       <h2 className="text-2xl sm:text-3xl font-bold text-white mt-1 font-['Plus_Jakarta_Sans']">
-                        Transparent VPN Packages &amp; {data?.trialPolicy.trialDurationDays ?? 7}-Day Trial
+                        Clear Plans &amp; {data?.trialPolicy.trialDurationDays ?? 7}-Day Free Trial
                       </h2>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
@@ -1666,6 +1666,7 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({ onOpenAuth, adminE
               <button type="button" onClick={() => navigate('/refund')} className="text-left hover:text-[#F97316]">Refund &amp; Billing Policy</button>
               <a href="/sitemap.xml" target="_blank" rel="noreferrer" className="hover:text-[#F97316]">Sitemap XML</a>
               <a href="/robots.txt" target="_blank" rel="noreferrer" className="hover:text-[#F97316]">Robots.txt</a>
+              <a href="/ads.txt" target="_blank" rel="noreferrer" className="hover:text-[#F97316]">Ads.txt</a>
             </div>
           </div>
         </div>

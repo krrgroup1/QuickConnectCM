@@ -55,6 +55,12 @@ class TunnelController @Inject constructor(
     @Volatile
     private var lastExcludedPackages: Set<String> = emptySet()
 
+    @Volatile
+    private var lastKeepaliveOverride: Int? = null
+
+    @Volatile
+    private var lastMtuOverride: Int? = null
+
     suspend fun refreshRemoteVpnPolicies() {
         runCatching { apiService.getAppConfig() }.onSuccess { cfg ->
             carrierOptimizer.applyRemoteSettings(cfg.vpnSettings)
@@ -86,12 +92,16 @@ class TunnelController @Inject constructor(
         dnsPreset: DnsProviderPreset = DnsProviderPreset.HYBRID,
         dataSaverEnabled: Boolean = true,
         blockAdsTrackers: Boolean = true,
-        excludedPackages: Set<String> = emptySet()
+        excludedPackages: Set<String> = emptySet(),
+        keepaliveOverrideSeconds: Int? = null,
+        mtuOverride: Int? = null
     ): PeerAllocationResponse {
         activeBearerToken = bearerToken
         lastDataSaverEnabled = dataSaverEnabled
         lastBlockAdsTrackers = blockAdsTrackers
         lastExcludedPackages = excludedPackages
+        lastKeepaliveOverride = keepaliveOverrideSeconds?.coerceIn(0, 300)
+        lastMtuOverride = mtuOverride?.coerceIn(1180, 1420)
         refreshRemoteVpnPolicies()
         val cfg = carrierOptimizer.currentSettings()
 
@@ -135,15 +145,15 @@ class TunnelController @Inject constructor(
 
                 val profile = carrierOptimizer.detectCurrentProfile()
                 val configuredDns = resolveTunnelDns(dataSaverEnabled, blockAdsTrackers, dnsPreset)
-                val effectiveMtu = if (dataSaverEnabled) {
-                    cfg.saverMtu.coerceIn(1180, 1420)
-                } else {
-                    profile.recommendedMtu
+                val effectiveMtu = when {
+                    mtuOverride != null -> mtuOverride.coerceIn(1180, 1420)
+                    dataSaverEnabled -> cfg.saverMtu.coerceIn(1180, 1420)
+                    else -> profile.recommendedMtu
                 }
-                val effectiveKeepalive = if (dataSaverEnabled) {
-                    cfg.saverKeepaliveSeconds.coerceIn(0, 300)
-                } else {
-                    profile.recommendedKeepaliveSec.coerceAtLeast(25)
+                val effectiveKeepalive = when {
+                    keepaliveOverrideSeconds != null -> keepaliveOverrideSeconds.coerceIn(0, 300)
+                    dataSaverEnabled -> cfg.saverKeepaliveSeconds.coerceIn(0, 300)
+                    else -> profile.recommendedKeepaliveSec.coerceAtLeast(25)
                 }
 
                 ContextCompat.startForegroundService(
@@ -198,15 +208,15 @@ class TunnelController @Inject constructor(
                     blockAdsTrackers = lastBlockAdsTrackers,
                     dnsPreset = DnsProviderPreset.HYBRID
                 )
-                val effectiveMtu = if (lastDataSaverEnabled) {
-                    cfg.saverMtu.coerceIn(1180, 1420)
-                } else {
-                    profile.recommendedMtu
+                val effectiveMtu = when {
+                    lastMtuOverride != null -> lastMtuOverride!!
+                    lastDataSaverEnabled -> cfg.saverMtu.coerceIn(1180, 1420)
+                    else -> profile.recommendedMtu
                 }
-                val effectiveKeepalive = if (lastDataSaverEnabled) {
-                    cfg.saverKeepaliveSeconds.coerceIn(0, 300)
-                } else {
-                    profile.recommendedKeepaliveSec.coerceAtLeast(25)
+                val effectiveKeepalive = when {
+                    lastKeepaliveOverride != null -> lastKeepaliveOverride!!
+                    lastDataSaverEnabled -> cfg.saverKeepaliveSeconds.coerceIn(0, 300)
+                    else -> profile.recommendedKeepaliveSec.coerceAtLeast(25)
                 }
 
                 wireGuardManager.connect(

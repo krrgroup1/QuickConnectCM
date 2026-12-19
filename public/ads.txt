@@ -1,0 +1,4 @@
+# QC VPN — Google AdSense Authorized Digital Sellers (ads.txt)
+# Before activating Google AdSense on https://quickconnectcm.online, replace the commented
+# line below with your verified publisher entry from Google AdSense -> Sites -> ads.txt:
+# google.com, pub-XXXXXXXXXXXXXXXX, DIRECT, f08c47fec0942fa0

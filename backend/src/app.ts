@@ -97,7 +97,8 @@ export function createApiApp(repoRootDir = resolveRepoRootDir()): Express {
         stripped.startsWith('/.well-known/') ||
         stripped.startsWith('/api') ||
         stripped === '/sitemap.xml' ||
-        stripped === '/robots.txt'
+        stripped === '/robots.txt' ||
+        stripped === '/ads.txt'
       ) {
         req.url = stripped;
       } else {
@@ -178,14 +179,37 @@ export function createApiApp(repoRootDir = resolveRepoRootDir()): Express {
       if (!isNeonConfigured()) {
         const snapshot = await getEffectiveRuntimeSnapshotSafe();
         const base = snapshot.appUrl || DEFAULT_PRIMARY_APP_URL;
-        res.send(`User-agent: *\nAllow: /\nSitemap: ${base}/sitemap.xml\n`);
+        res.send(
+          `User-agent: *\nAllow: /\nDisallow: /api/v1/admin/\n\nUser-agent: Mediapartners-Google\nAllow: /\n\nSitemap: ${base}/sitemap.xml\n`,
+        );
         return;
       }
       const txt = await buildDynamicRobotsTxt(getDb());
       res.send(txt);
     } catch {
-      res.type('text/plain').send('User-agent: *\nAllow: /\n');
+      res
+        .type('text/plain')
+        .send('User-agent: *\nAllow: /\nDisallow: /api/v1/admin/\n\nUser-agent: Mediapartners-Google\nAllow: /\n');
     }
+  });
+
+  app.get('/ads.txt', (_req, res) => {
+    const candidates = [
+      path.join(repoRootDir, 'dist', 'ads.txt'),
+      path.join(repoRootDir, 'public', 'ads.txt'),
+    ];
+    for (const candidate of candidates) {
+      if (fs.existsSync(candidate)) {
+        res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+        res.sendFile(candidate);
+        return;
+      }
+    }
+    res
+      .type('text/plain')
+      .send(
+        '# QC VPN AdSense authorization file.\n# Replace with your live Google AdSense line before enabling ads:\n# google.com, pub-XXXXXXXXXXXXXXXX, DIRECT, f08c47fec0942fa0\n',
+      );
   });
 
   app.get('/api', async (req, res) => {

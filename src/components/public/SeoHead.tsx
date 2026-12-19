@@ -48,24 +48,31 @@ export const SeoHead: React.FC<SeoHeadProps> = ({
       customTitle ||
       pageSeo?.title ||
       siteConfig?.seoDefaultTitle ||
-      'QC VPN — Secure WireGuard VPN & 500 GB Service Allowance';
+      'QC VPN — Private WireGuard VPN for Cameroon & Mobile';
 
     const description =
       article?.metaDescription ||
       customDescription ||
       pageSeo?.description ||
       siteConfig?.seoDefaultDescription ||
-      'Protect your privacy on MTN Cameroon, Orange Cameroon, and public Wi-Fi with QC VPN WireGuard VPN.';
+      'Stay private on MTN Cameroon, Orange Cameroon, and Wi-Fi with QC VPN. Encrypted WireGuard, ad-blocking Data Saver, and honest 500 GB plans.';
 
     const path = article?.canonicalPath || pageSeo?.canonicalPath || canonicalPath || '/';
     const canonicalUrl = `${baseUrl}${path.startsWith('/') ? path : `/${path}`}`;
-    const rawImage = article?.coverImageUrl || pageSeo?.ogImage || siteConfig?.seoOgImageUrl || '/src/assets/images/hero_vpn_shield_1797512083562.jpg';
+    const rawImage =
+      article?.coverImageUrl ||
+      pageSeo?.ogImage ||
+      (siteConfig?.seoOgImageUrl && !siteConfig.seoOgImageUrl.includes('hero_vpn_shield_1797512083562.jpg')
+        ? siteConfig.seoOgImageUrl
+        : '/og-image.jpg');
     const ogImage = rawImage.startsWith('http') ? rawImage : `${baseUrl}${rawImage.startsWith('/') ? rawImage : `/${rawImage}`}`;
 
     document.title = title;
     setCanonicalLink(canonicalUrl);
 
     setMetaTag('name', 'description', description);
+    setMetaTag('property', 'og:site_name', siteConfig?.siteName || 'QC VPN');
+    setMetaTag('property', 'og:locale', 'en_CM');
     setMetaTag('property', 'og:title', title);
     setMetaTag('property', 'og:description', description);
     setMetaTag('property', 'og:url', canonicalUrl);
@@ -83,7 +90,7 @@ export const SeoHead: React.FC<SeoHeadProps> = ({
       name: siteConfig?.structuredDataOrgName || 'QC VPN',
       url: baseUrl,
       email: siteConfig?.contactEmail || 'support@quickconnectcm.online',
-      logo: `${baseUrl}/pwa-192x192.png`,
+      logo: `${baseUrl}/pwa-512x512.png`,
     };
 
     const appSchema = {

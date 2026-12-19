@@ -21,93 +21,93 @@ export const DEFAULT_NAVIGATION_ITEMS: SiteNavLink[] = [
 export const DEFAULT_FEATURES: SiteFeatureItem[] = [
   {
     category: 'Encryption',
-    title: 'WireGuard Curve25519 Cryptography',
+    title: 'Fast WireGuard Security',
     description:
-      'Modern kernel-grade VPN tunneling using Curve25519 key exchange, ChaCha20 encryption, and Poly1305 authentication for low latency on mobile hardware.',
+      'WireGuard keeps your traffic locked down with modern Curve25519 and ChaCha20 encryption—using far less battery and overhead than older VPN apps.',
   },
   {
     category: 'Key Isolation',
-    title: 'Hardware Keystore Private Keys',
+    title: 'Keys Stay on Your Phone',
     description:
-      'Your WireGuard private key is generated directly inside Android Keystore (AES-256-GCM sealed) and never transmitted to or stored on QC VPN servers.',
+      'Your private key is created inside Android Keystore and never leaves your device. Only your public key is shared to let you connect.',
   },
   {
     category: 'Cameroon Networks',
-    title: 'MTN & Orange Handover Resilience',
+    title: 'Steady on MTN & Orange',
     description:
-      'Configurable MTU (starting at 1280 bytes), 25-second persistent keepalives, and automatic network-change detection keep sessions stable across 3G, 4G, LTE, and Wi-Fi.',
+      'Smart MTU (1280) and keepalive tuning help your session recover smoothly when your phone switches between 3G, 4G, LTE, and Wi-Fi.',
   },
   {
-    category: 'Data Allowance',
-    title: 'Transparent 500 GB Service Quotas',
+    category: 'Data Saver',
+    title: '500 MB Bundle Guard & Ad-Block DNS',
     description:
-      'Every subscription enforces measurable upload and download allowances synchronized directly from WireGuard server counters, with automated 75%, 90%, and 100% alerts.',
+      'Turn on Ad-Block DNS to cut out heavy ads and background trackers, watch real measured usage against your mobile bundle, and get heads-up alerts at 75%, 90%, and 100%.',
   },
   {
     category: 'Public Wi-Fi',
-    title: 'Public Hotspot Traffic Protection',
+    title: 'Safer Cafe, Hotel & Campus Wi-Fi',
     description:
-      'Encrypts web, messaging, and application traffic on airport, university, hotel, and cafe Wi-Fi networks so third parties on the local network cannot inspect packets.',
+      'Encrypts what you browse and send on open hotspots so nobody on the same Wi-Fi network can snoop on your traffic.',
   },
   {
-    category: 'Governance',
-    title: 'Server-Side Entitlement Control',
+    category: 'Honest Billing',
+    title: 'Live Plan Counters & Expiry Alerts',
     description:
-      'Active subscriptions, 7-day trials, device counts, and bandwidth policies are verified atomically on Neon Cloud PostgreSQL before any WireGuard peer is provisioned.',
+      'Every plan limit is tracked right on the server and synced to your dashboard—plus email alerts warn you before your subscription ends.',
   },
 ];
 
 export const DEFAULT_HOW_IT_WORKS: SiteHowItWorksStep[] = [
   {
     stepNumber: 1,
-    title: 'Register an Account',
+    title: 'Create Your Account',
     description:
-      'Sign up with your email and preferred Cameroon carrier or Wi-Fi profile. Credentials are hashed with Argon2id on our backend.',
+      'Sign up with your email and pick your usual network (MTN, Orange, or Wi-Fi). Your password is protected with Argon2id hashing.',
   },
   {
     stepNumber: 2,
-    title: 'Start 7-Day Trial or Choose a Plan',
+    title: 'Try It Free or Pick a Plan',
     description:
-      'Activate an eligible 7-day free trial or select a plan—including the 500 GB Service Allowance Package—with transparent quotas and XAF/USD/EUR pricing.',
+      'Start a 7-day trial on eligible devices or pick a plan—like the 500 GB monthly option—in XAF, USD, or EUR.',
   },
   {
     stepNumber: 3,
-    title: 'Pay & Verify Manual Transfer',
+    title: 'Pay Locally & Confirm',
     description:
-      'Pay via MTN Mobile Money, Orange Money, or international transfer using the active channel instructions and upload your transaction reference and receipt for Super Admin approval.',
+      'Send payment with MTN MoMo, Orange Money, or bank transfer, then upload your transaction reference so our team can approve it fast.',
   },
   {
     stepNumber: 4,
-    title: 'Connect on Android WireGuard',
+    title: 'Tap Connect in QC VPN',
     description:
-      'Download the native QC VPN Android client, select an operational server, and confirm the closed green padlock once the WireGuard handshake succeeds.',
+      'Open the QC VPN Android app or installed PWA, pick a server, and turn on Data Saver if you want your mobile bundle to last longer.',
   },
 ];
 
 export const DEFAULT_SECURITY_HIGHLIGHTS: SiteFeatureItem[] = [
   {
     category: 'Cryptography',
-    title: 'ChaCha20-Poly1305 & BLAKE2s',
+    title: 'Lightweight WireGuard Packets',
     description:
-      'WireGuard establishes forward-secret sessions with compact packet headers that minimize overhead on mobile data connections.',
+      'Compact packet headers keep encryption overhead small—handy when every megabyte on a prepaid bundle counts.',
   },
   {
-    category: 'Zero Private-Key Exposure',
-    title: 'On-Device Key Generation',
+    category: 'Private Keys',
+    title: 'Zero Private-Key Uploads',
     description:
-      'Only your 44-character public Curve25519 key is registered with our API to allocate a tunnel IP; your private key remains sealed in Android Keystore.',
+      'We only store your 44-character public key to assign a tunnel IP. Your private key never leaves Android Keystore.',
   },
   {
-    category: 'Access Control',
-    title: 'Argon2id + Rotating JWT Sessions',
+    category: 'Accounts',
+    title: 'Protected Sign-Ins',
     description:
-      'Account logins use Argon2id memory-hard password hashing, rotating refresh tokens, and rate-limited authentication endpoints.',
+      'Argon2id password hashing, rotating refresh tokens, and rate-limited login routes help keep your account locked down.',
   },
   {
-    category: 'Verification',
-    title: 'Verified Tunnel & Handshake Status',
+    category: 'Transparency',
+    title: 'Real Connection Status Only',
     description:
-      'The Android padlock turns locked green only after Android confirms VPN interface creation, an active WireGuard handshake, and traffic routing.',
+      'QC VPN only shows “Connected” once the tunnel handshake succeeds and traffic is actually flowing—never fake timers or made-up counters.',
   },
 ];
 
@@ -116,73 +116,73 @@ export const DEFAULT_FAQS: SiteFaqItem[] = [
     category: 'General',
     question: 'What is QC VPN?',
     answer:
-      'QC VPN is a WireGuard VPN service and Android client engineered for reliable encrypted internet access on MTN Cameroon, Orange Cameroon, and Wi-Fi networks, backed by transparent server-enforced data allowances.',
+      'QC VPN is a WireGuard VPN app and web portal built for MTN Cameroon, Orange Cameroon, and everyday Wi-Fi. It encrypts your connection, blocks ad and tracker traffic at the DNS level, and tracks your plan usage honestly.',
   },
   {
     category: 'Technology',
     question: 'How does WireGuard work?',
     answer:
-      'WireGuard creates a lightweight encrypted tunnel between your Android device and an authorized QC VPN server over UDP (default port 51820). Your device generates cryptographic keys locally and exchanges only its public key with the control plane.',
+      'WireGuard builds a lightweight encrypted tunnel between your phone and a QC VPN server over UDP (port 51820). Your phone creates its own keys and only shares the public key with us.',
   },
   {
     category: 'Data & Carriers',
-    question: 'Does a VPN provide additional mobile data?',
+    question: 'Does QC VPN give me free mobile data or bypass MTN/Orange billing?',
     answer:
-      'No. A VPN encrypts and routes internet traffic over an existing internet connection; it does not create free mobile operator data or bypass carrier billing systems.',
+      'No—and we will always be honest about that. A VPN cannot bypass carrier billing or turn a small bundle into free internet. What QC VPN does do is block ads and trackers with Ad-Block DNS, let you turn off idle keepalives, and track your real usage so your 500 MB bundle lasts longer.',
   },
   {
     category: '500 GB Package',
-    question: 'Does the 500 GB package consume mobile data?',
+    question: 'Does the 500 GB plan use my mobile data?',
     answer:
-      'Yes, when you connect over MTN Cameroon or Orange Cameroon mobile data, your carrier counts every encrypted byte sent through the tunnel plus minor WireGuard protocol overhead. The 500 GB package is the QC VPN server-side VPN service allowance—not 500 GB of operator-funded mobile data from a 50 MB bundle unless a separate sponsored-data agreement applies.',
+      'Yes. When you connect on MTN or Orange data, your carrier still counts the encrypted data you use. The 500 GB figure is your monthly limit through QC VPN servers, not free data provided by your mobile carrier.',
   },
   {
     category: 'Cameroon Networks',
-    question: 'Does it work with MTN and Orange Cameroon?',
+    question: 'Does it work on MTN and Orange Cameroon?',
     answer:
-      'Yes. QC VPN detects active SIM data carriers (MTN Cameroon MCC/MNC 624/01 and Orange Cameroon 624/02), applies configurable MTU and persistent keepalive defaults, and supports automatic reconnection during 3G/4G/Wi-Fi handovers.',
+      'Yes. QC VPN includes profiles for MTN Cameroon (624/01) and Orange Cameroon (624/02) with MTU 1280 and smooth reconnection when your signal shifts between 3G, 4G, and Wi-Fi.',
   },
   {
     category: 'Billing',
     question: 'How do I subscribe?',
     answer:
-      'Create a subscriber account, select your plan (including the 500 GB monthly package) in XAF, USD, or EUR, complete payment via an enabled channel, and upload your receipt for Super Admin verification.',
+      'Create an account, choose your plan in XAF, USD, or EUR, pay using MTN MoMo or Orange Money, and upload your transaction reference so an admin can activate it.',
   },
   {
     category: 'Payments',
-    question: 'How do I pay using MTN MoMo?',
+    question: 'How do I pay with MTN MoMo?',
     answer:
-      'Choose MTN Mobile Money inside the Subscriber Portal after selecting a plan. Follow the exact recipient name, registered MoMo number, and reference instructions configured by the administrator, then submit your SMS transaction ID and screenshot.',
+      'Pick MTN Mobile Money inside the portal after choosing a plan. Send the exact amount to the listed MoMo number and submit your SMS transaction ID and receipt.',
   },
   {
     category: 'Payments',
-    question: 'How do I pay using Orange Money?',
+    question: 'How do I pay with Orange Money?',
     answer:
-      'Choose Orange Money in the Subscriber Portal payment form to view the administrator-configured transfer instructions, complete the transfer on your Orange line, and upload your reference code and receipt.',
+      'Pick Orange Money in the portal payment form, follow the transfer instructions shown there, and submit your confirmation code for quick approval.',
   },
   {
     category: 'Trial',
     question: 'How long is the free trial?',
     answer:
-      'Eligible accounts and devices receive a 7-day server-enforced free trial by default (configurable by the Super Administrator). Once the 7-day clock expires, premium server access is automatically revoked until a paid subscription is approved.',
+      'Eligible accounts get a 7-day trial by default. When the trial ends, access pauses automatically until you choose and confirm a paid plan.',
   },
   {
     category: 'Troubleshooting',
-    question: 'Why is my VPN connection blocked?',
+    question: 'Why did my VPN connection stop?',
     answer:
-      'Connections are blocked when your 7-day trial or subscription expires, when a manual payment is still awaiting Super Admin verification, when your 500 GB or plan data allowance reaches 100%, or when device/simultaneous connection limits are exceeded.',
+      'Connections pause when a trial or paid plan expires, a manual payment is still waiting for review, your plan quota hits 100%, or your device limit is reached.',
   },
   {
     category: 'Billing',
-    question: 'How do I renew my subscription?',
+    question: 'How do I renew my plan?',
     answer:
-      'Log into your Subscriber Portal, select a plan or renewal package, submit a fresh manual payment reference and receipt, or apply an extra data add-on once approved by the administrator.',
+      'Sign in to your portal, pick your plan or a data add-on, and submit a new MoMo or Orange Money payment reference. Access resumes as soon as it is approved.',
   },
   {
     category: 'Support',
-    question: 'How can I contact support?',
+    question: 'How can I reach support?',
     answer:
-      'Use the Contact page on quickconnectcm.online or open a diagnostic support ticket inside the Android app or Subscriber Portal.',
+      'Send us a message on the Contact page at quickconnectcm.online or send diagnostics straight from the QC VPN Android app.',
   },
 ];
 
